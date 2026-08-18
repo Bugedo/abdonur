@@ -9,6 +9,7 @@ import {
   isNuevaCordobaMergedOperator,
   NUEVA_CORDOBA_SLUG,
 } from '@/lib/adminOperationalScope';
+import { normalizeOrderRelations, RawOrderRow } from '@/lib/relations';
 
 // ── Helpers ──
 
@@ -30,7 +31,7 @@ async function getAllOrders(): Promise<AdminOrderWithItems[]> {
     console.error('Error fetching all orders:', error.message);
     return [];
   }
-  return data ?? [];
+  return ((data ?? []) as unknown as RawOrderRow[]).map(normalizeOrderRelations);
 }
 
 // ── Page ──

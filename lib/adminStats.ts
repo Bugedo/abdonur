@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabaseServer';
+import { firstRelation } from '@/lib/relations';
 import {
   AdminStatsBreakdownRow,
   AdminStatsBranchRow,
@@ -29,26 +30,31 @@ type StatsItemRow = {
   orders?: { branch_id: string; created_at: string; status: OrderStatus } | { branch_id: string; created_at: string; status: OrderStatus }[];
 };
 
-function firstRelation<T>(value: T | T[] | undefined): T | undefined {
-  if (!value) return undefined;
-  return Array.isArray(value) ? value[0] : value;
+// Argentina has used a fixed UTC-3 offset (no DST) since 2009.
+const ARGENTINA_UTC_OFFSET_HOURS = -3;
+
+/** YYYY-MM-DD for the given instant, as a calendar day in Argentina time. */
+function toArgentinaDateKey(date: Date) {
+  const shifted = new Date(date.getTime() + ARGENTINA_UTC_OFFSET_HOURS * 3600_000);
+  const year = shifted.getUTCFullYear();
+  const month = (shifted.getUTCMonth() + 1).toString().padStart(2, '0');
+  const day = shifted.getUTCDate().toString().padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function toLocalDateInput(value: Date) {
-  return value.toISOString().slice(0, 10);
+  return toArgentinaDateKey(value);
 }
 
 function startOfDay(date: Date) {
-  const next = new Date(date);
-  next.setHours(0, 0, 0, 0);
-  return next;
+  return new Date(`${toArgentinaDateKey(date)}T00:00:00.000-03:00`);
 }
 
 function endOfDay(date: Date) {
-  const next = new Date(date);
-  next.setHours(23, 59, 59, 999);
-  return next;
+  return new Date(`${toArgentinaDateKey(date)}T23:59:59.999-03:00`);
 }
+
+const ONE_DAY_MS = 86_400_000;
 
 function getRangeFromPreset(preset: AdminStatsRangePreset, now: Date) {
   const today = startOfDay(now);
@@ -56,23 +62,21 @@ function getRangeFromPreset(preset: AdminStatsRangePreset, now: Date) {
     return { from: today, to: endOfDay(now) };
   }
   if (preset === 'yesterday') {
-    const y = new Date(today);
-    y.setDate(y.getDate() - 1);
+    const y = new Date(today.getTime() - ONE_DAY_MS);
     return { from: startOfDay(y), to: endOfDay(y) };
   }
   if (preset === 'last7') {
-    const from = new Date(today);
-    from.setDate(from.getDate() - 6);
+    const from = new Date(today.getTime() - 6 * ONE_DAY_MS);
     return { from, to: endOfDay(now) };
   }
   if (preset === 'last30') {
-    const from = new Date(today);
-    from.setDate(from.getDate() - 29);
+    const from = new Date(today.getTime() - 29 * ONE_DAY_MS);
     return { from, to: endOfDay(now) };
   }
 
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  return { from: startOfDay(monthStart), to: endOfDay(now) };
+  const monthKey = toArgentinaDateKey(now).slice(0, 7);
+  const monthStart = new Date(`${monthKey}-01T00:00:00.000-03:00`);
+  return { from: monthStart, to: endOfDay(now) };
 }
 
 export function parseAdminStatsFilters(
@@ -99,8 +103,8 @@ export function parseAdminStatsFilters(
   let to = defaultRange.to;
 
   if (preset === 'custom') {
-    const parsedFrom = new Date(`${fromInputRaw}T00:00:00`);
-    const parsedTo = new Date(`${toInputRaw}T23:59:59.999`);
+    const parsedFrom = new Date(`${fromInputRaw}T00:00:00.000-03:00`);
+    const parsedTo = new Date(`${toInputRaw}T23:59:59.999-03:00`);
     if (!Number.isNaN(parsedFrom.getTime()) && !Number.isNaN(parsedTo.getTime())) {
       from = parsedFrom;
       to = parsedTo;
@@ -218,11 +222,7 @@ function aggregateKpis(orders: StatsOrderRow[]): AdminStatsKpis {
 function aggregateTimeSeries(orders: StatsOrderRow[]) {
   const bucket = new Map<string, { label: string; sales: number; orders: number; cancelled: number }>();
   for (const order of orders) {
-    const date = new Date(order.created_at);
-    const key = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}-${date
-      .getDate()
-      .toString()
-      .padStart(2, '0')}`;
+    const key = toArgentinaDateKey(new Date(order.created_at));
     const prev = bucket.get(key) ?? { label: key, sales: 0, orders: 0, cancelled: 0 };
     prev.orders += 1;
     if (order.status !== 'cancelled') prev.sales += order.total_price;

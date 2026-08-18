@@ -84,7 +84,7 @@ export async function updateOrderStatus(
 
   revalidatePath('/admin');
   revalidatePath('/admin/admin');
-  revalidatePath('/admin/sucursal');
+  revalidatePath('/admin/sucursal/[id]', 'page');
   revalidatePath(`/admin/pedido/${orderId}`);
 
   return { success: true };

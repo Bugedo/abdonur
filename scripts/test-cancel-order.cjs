@@ -103,35 +103,41 @@ async function main() {
   assert(cancelled.cancellation_reason === reason, 'Cancellation reason not persisted');
   assert(cancelled.cancelled_at != null, 'cancelled_at not set');
 
-  const { error: blockedError } = await supabase
+  // 'on_the_way' and 'ready' must be valid, insertable statuses (schema drift check),
+  // and must themselves be cancellable (workflow allows staff to recover from a mis-tap).
+  const { data: onTheWayOrder, error: onTheWayError } = await supabase
     .from('orders')
     .insert({
       branch_id: branch.id,
-      customer_name: 'Test No Cancel',
-      delivery_method: 'pickup',
+      customer_name: 'Test On The Way Cancel',
+      delivery_method: 'delivery',
       payment_method: 'cash',
       total_price: product.price,
       status: 'on_the_way',
     })
     .select('id')
     .single();
+  if (onTheWayError || !onTheWayOrder) throw new Error(`on_the_way insert failed: ${onTheWayError?.message}`);
 
-  let onTheWayId = null;
-  if (!blockedError) {
-    const row = await supabase
-      .from('orders')
-      .select('id')
-      .eq('customer_name', 'Test No Cancel')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .single();
-    onTheWayId = row.data?.id ?? null;
-  }
+  const { error: cancelFromOnTheWayError } = await supabase
+    .from('orders')
+    .update({ status: 'cancelled', cancellation_reason: 'Automated on_the_way cancellation test', cancelled_at: new Date().toISOString() })
+    .eq('id', onTheWayOrder.id);
+  if (cancelFromOnTheWayError) throw new Error(`Cancel from on_the_way failed: ${cancelFromOnTheWayError.message}`);
+
+  const { data: cancelledFromOnTheWay, error: readOnTheWayError } = await supabase
+    .from('orders')
+    .select('status')
+    .eq('id', onTheWayOrder.id)
+    .single();
+  if (readOnTheWayError || !cancelledFromOnTheWay) throw new Error(`Read on_the_way order failed: ${readOnTheWayError?.message}`);
+  assert(cancelledFromOnTheWay.status === 'cancelled', `Expected cancelled status, got ${cancelledFromOnTheWay.status}`);
 
   await supabase.from('orders').delete().eq('id', order.id);
-  if (onTheWayId) await supabase.from('orders').delete().eq('id', onTheWayId);
+  await supabase.from('orders').delete().eq('id', onTheWayOrder.id);
 
   console.log('PASS: order cancellation persisted status, reason, and cancelled_at');
+  console.log('PASS: on_the_way orders can be cancelled');
   console.log('PASS: test orders cleaned up');
 }
 

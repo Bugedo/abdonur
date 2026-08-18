@@ -6,6 +6,7 @@ import { requireAdminSession } from '@/lib/adminSession';
 import { logout } from '@/actions/auth';
 import BranchOrdersPanel from '@/components/admin/BranchOrdersPanel';
 import { getBranchByIdOrSlugAdmin } from '@/lib/branches';
+import { normalizeOrderRelations, RawOrderRow } from '@/lib/relations';
 import {
   canAccessMergedOperatorPanel,
   getMergedPanelTitle,
@@ -28,7 +29,7 @@ async function getBranchOrders(branchIds: string[]): Promise<AdminOrderWithItems
     console.error('Error fetching orders:', error.message);
     return [];
   }
-  return data ?? [];
+  return ((data ?? []) as unknown as RawOrderRow[]).map(normalizeOrderRelations);
 }
 
 // ── Page ──

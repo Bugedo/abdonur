@@ -1,14 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { OrderStatus } from '@/types';
+import { useRouter } from 'next/navigation';
+import { DeliveryMethod, OrderStatus } from '@/types';
 import { updateOrderStatus } from '@/actions/updateOrderStatus';
-import { getNextStatuses, canCancelOrder } from '@/lib/orderStatusWorkflow';
+import { getActionableStatuses, canCancelOrder } from '@/lib/orderStatusWorkflow';
 import CancelOrderDialog from '@/components/admin/CancelOrderDialog';
 
 interface OrderActionsProps {
   orderId: string;
   currentStatus: OrderStatus;
+  deliveryMethod: DeliveryMethod;
 }
 
 const actionConfig: Record<OrderStatus, { label: string; classes: string }> = {
@@ -20,11 +22,12 @@ const actionConfig: Record<OrderStatus, { label: string; classes: string }> = {
   cancelled: { label: 'Cancelado', classes: '' },
 };
 
-export default function OrderActions({ orderId, currentStatus }: OrderActionsProps) {
+export default function OrderActions({ orderId, currentStatus, deliveryMethod }: OrderActionsProps) {
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const actions = getNextStatuses(currentStatus)
+  const actions = getActionableStatuses(currentStatus, deliveryMethod)
     .filter((nextStatus) => nextStatus !== 'cancelled')
     .map((nextStatus) => ({
       next: nextStatus,
@@ -40,8 +43,11 @@ export default function OrderActions({ orderId, currentStatus }: OrderActionsPro
     const result = await updateOrderStatus(orderId, newStatus);
     if (!result.success) {
       setError(result.error ?? 'Error al actualizar.');
+      setLoading(false);
+      return;
     }
     setLoading(false);
+    router.refresh();
   }
 
   return (
@@ -61,6 +67,7 @@ export default function OrderActions({ orderId, currentStatus }: OrderActionsPro
           orderId={orderId}
           currentStatus={currentStatus}
           disabled={loading}
+          onSuccess={() => router.refresh()}
           buttonClassName="rounded-xl border border-red-700 px-5 py-3 text-sm font-bold text-red-300 transition-colors hover:bg-red-900/30 disabled:opacity-50"
         />
       </div>

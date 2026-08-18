@@ -6,7 +6,7 @@ import { AdminOrderWithItems, OrderStatus } from '@/types';
 import OrderStatusBadge from '@/components/admin/OrderStatusBadge';
 import CancelOrderDialog from '@/components/admin/CancelOrderDialog';
 import { updateOrderStatus } from '@/actions/updateOrderStatus';
-import { getNextStatuses } from '@/lib/orderStatusWorkflow';
+import { getActionableStatuses } from '@/lib/orderStatusWorkflow';
 
 type OrdersFilter = 'all' | 'new' | 'confirmed' | 'on_the_way' | 'ready' | 'past';
 
@@ -54,33 +54,18 @@ function getTimerLevel(elapsedMs: number): TimerLevel {
   return 'red';
 }
 
-function getOrderElapsedMs(
-  order: AdminOrderWithItems,
-  nowMs: number,
-  frozenTimerMsByOrder: Record<string, number>
-): number {
-  if (order.status === 'cancelled' && order.cancelled_at) {
-    return getElapsedMs(order.created_at, new Date(order.cancelled_at).getTime());
+/**
+ * Elapsed time since the order was created — only while the order is still
+ * pending staff action ('new') or actively being fulfilled ('on_the_way' /
+ * 'ready'). Once it's confirmed-but-not-yet-dispatched, or done (completed /
+ * cancelled), the countdown no longer means anything to staff, so no timer
+ * is shown at all instead of a stale or fabricated number.
+ */
+function getOrderElapsedMs(order: AdminOrderWithItems, nowMs: number): number | null {
+  if (order.status === 'new' || order.status === 'on_the_way' || order.status === 'ready') {
+    return getElapsedMs(order.created_at, nowMs);
   }
-
-  const shouldFreezeTimer =
-    order.status === 'on_the_way' ||
-    order.status === 'ready' ||
-    order.status === 'completed' ||
-    order.status === 'cancelled';
-
-  if (shouldFreezeTimer) {
-    if (frozenTimerMsByOrder[order.id] === undefined) {
-      frozenTimerMsByOrder[order.id] = getElapsedMs(order.created_at, nowMs);
-    }
-    return frozenTimerMsByOrder[order.id];
-  }
-
-  if (frozenTimerMsByOrder[order.id] !== undefined) {
-    delete frozenTimerMsByOrder[order.id];
-  }
-
-  return getElapsedMs(order.created_at, nowMs);
+  return null;
 }
 
 function formatElapsed(elapsedMs: number) {
@@ -89,11 +74,7 @@ function formatElapsed(elapsedMs: number) {
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
 
-  if (hours > 0) {
-    return `${hours}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-  }
-
-  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 }
 
 export default function BranchOrdersPanel({
@@ -102,7 +83,6 @@ export default function BranchOrdersPanel({
   enableSounds = true,
 }: BranchOrdersPanelProps) {
   const router = useRouter();
-  const frozenTimerMsByOrderRef = useRef<Record<string, number>>({});
   const [expandedOrderIds, setExpandedOrderIds] = useState<Set<string>>(new Set());
   const [loadingOrderId, setLoadingOrderId] = useState<string | null>(null);
   const [errorsByOrder, setErrorsByOrder] = useState<Record<string, string>>({});
@@ -325,7 +305,7 @@ export default function BranchOrdersPanel({
   }
 
   const filters: { key: OrdersFilter; label: string }[] = [
-    { key: 'all', label: 'Todo' },
+    { key: 'all', label: 'Activos' },
     { key: 'new', label: 'Nuevo' },
     { key: 'confirmed', label: 'Confirmado' },
     { key: 'on_the_way', label: 'En camino' },
@@ -397,7 +377,7 @@ export default function BranchOrdersPanel({
       {visibleOrders.map((order) => {
         const isExpanded = expandedOrderIds.has(order.id);
         const isPast = order.status === 'completed' || order.status === 'cancelled';
-        const actionsForOrder = getNextStatuses(order.status)
+        const actionsForOrder = getActionableStatuses(order.status, order.delivery_method)
           .map((status) => ({
             targetStatus: status,
             ...actionMetaByStatus[status],
@@ -414,7 +394,7 @@ export default function BranchOrdersPanel({
                   ? 'border-red-700/60 bg-red-900/25'
                   : 'border-surface-600 bg-surface-800';
 
-        const elapsedMs = getOrderElapsedMs(order, nowMs, frozenTimerMsByOrderRef.current);
+        const elapsedMs = getOrderElapsedMs(order, nowMs);
 
         return (
           <article
@@ -481,7 +461,7 @@ export default function BranchOrdersPanel({
                 </div>
               </div>
 
-            {(() => {
+            {elapsedMs !== null && (() => {
               const level = getTimerLevel(elapsedMs);
               const timerClasses =
                 order.status === 'cancelled'

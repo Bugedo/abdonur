@@ -7,6 +7,7 @@ import OrderActions from '@/components/admin/OrderActions';
 import { requireAdminSession } from '@/lib/adminSession';
 import { logout } from '@/actions/auth';
 import { canOperateOrderBranch } from '@/lib/adminOperationalScope';
+import { firstRelation } from '@/lib/relations';
 
 async function getOrderWithItems(orderId: string) {
   const { data: order, error: orderError } = await supabaseAdmin
@@ -22,9 +23,14 @@ async function getOrderWithItems(orderId: string) {
     .select('*, products(name)')
     .eq('order_id', orderId);
 
+  const rawOrder = order as Order & { branches?: { name: string } | { name: string }[] };
+  const rawItems = (items ?? []) as (OrderItem & { products: { name: string } | { name: string }[] })[];
+
   return {
-    order: order as Order & { branches?: { name: string } },
-    items: (items ?? []) as (OrderItem & { products: { name: string } })[],
+    order: { ...rawOrder, branches: firstRelation(rawOrder.branches) } as Order & { branches?: { name: string } },
+    items: rawItems.map((item) => ({ ...item, products: firstRelation(item.products) })) as (OrderItem & {
+      products: { name: string };
+    })[],
   };
 }
 
@@ -197,7 +203,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         </div>
 
         {/* Actions */}
-        <OrderActions orderId={order.id} currentStatus={order.status} />
+        <OrderActions orderId={order.id} currentStatus={order.status} deliveryMethod={order.delivery_method} />
       </div>
     </section>
   );
