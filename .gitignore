@@ -41,7 +41,9 @@ supabase/.temp/
 
 # admin credentials (local only — never push to GitHub)
 docs/CREDENCIALES_ADMIN.md
+docs/CREDENCIALES_ADMIN.docx
 **/CREDENCIALES_ADMIN.md
+**/CREDENCIALES_ADMIN.docx
 !docs/CREDENCIALES_ADMIN.example.md
 
 # Local scratch / debug output
