@@ -11,40 +11,66 @@ export default function BranchCard({ branch, displayName }: BranchCardProps) {
   return (
     <Link
       href={`/sucursal/${branch.slug}`}
-      className="group relative block overflow-hidden rounded-2xl border border-metallic-500/25 bg-surface-800/90 p-6 shadow-[inset_0_1px_0_rgba(212,175,55,0.06)] backdrop-blur-sm transition-all hover:border-metallic-400/55 hover:shadow-[0_12px_40px_rgba(0,0,0,0.5),0_0_24px_rgba(212,175,55,0.08)]"
+      className="group block rounded-2xl border border-metallic-500/22 bg-surface-800 p-5 transition-all duration-200 hover:-translate-y-[3px] hover:border-metallic-400/50 hover:shadow-[0_16px_34px_rgba(0,0,0,0.45)] sm:p-6"
     >
-      <div
-        className="pointer-events-none absolute inset-0 opacity-25"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 20% 15%, rgba(212, 175, 55, 0.22), transparent 38%), radial-gradient(circle at 82% 78%, rgba(192, 32, 38, 0.14), transparent 42%), repeating-linear-gradient(45deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 4px)',
-        }}
-      />
-      <div className="relative z-10">
-        {/* Name */}
-        <h2 className="font-display text-3xl font-semibold text-white group-hover:text-metallic-300 sm:text-4xl">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="font-display text-2xl font-semibold text-white sm:text-3xl">
           {displayName ?? branch.name}
         </h2>
-
-        {/* Address */}
-        <p className="mt-2 flex items-start gap-2 text-sm text-stone-400">
-          <span className="mt-0.5">📍</span>
-          <span>{branch.address}</span>
-        </p>
-
-        {/* Hours */}
-        <p className="mt-1 flex items-start gap-2 text-sm text-stone-500">
-          <span className="mt-0.5">🕐</span>
-          <span>{branch.opening_hours}</span>
-        </p>
-
-        {/* CTA */}
-        <div className="mt-4 flex items-center justify-between">
+        <div className="mt-1 flex-shrink-0">
           <OpenStatusBadge openingHours={branch.opening_hours} />
-          <span className="text-sm font-bold text-metallic-400 group-hover:text-metallic-300">
-            Ver menú →
-          </span>
         </div>
+      </div>
+
+      <div className="mt-3 flex items-start gap-2">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="mt-0.5 flex-shrink-0 text-metallic-400"
+        >
+          <path d="M12 22s7-7.58 7-13a7 7 0 1 0-14 0c0 5.42 7 13 7 13z" />
+          <circle cx="12" cy="9" r="2.5" />
+        </svg>
+        <p className="text-[13px] leading-snug text-stone-400">{branch.address}</p>
+      </div>
+
+      <div className="mt-1.5 flex items-start gap-2">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="mt-0.5 flex-shrink-0 text-metallic-400"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3.5 2" />
+        </svg>
+        <p className="text-xs leading-snug text-stone-500">{branch.opening_hours}</p>
+      </div>
+
+      <div className="mt-4 flex items-center justify-end">
+        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-metallic-300 transition-colors duration-150 group-hover:text-metallic-200">
+          Ver menú
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="transition-transform duration-150 group-hover:translate-x-1"
+          >
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </span>
       </div>
     </Link>
   );

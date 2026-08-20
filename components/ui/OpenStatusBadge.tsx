@@ -32,8 +32,8 @@ export default function OpenStatusBadge({ openingHours }: OpenStatusBadgeProps) 
 
   if (open) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-green-400">
-        <span className="h-2 w-2 rounded-full bg-green-500" />
+      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-open-400">
+        <span className="h-1.5 w-1.5 rounded-full bg-open-500" />
         Abierto
       </span>
     );

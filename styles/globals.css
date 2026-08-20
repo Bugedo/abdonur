@@ -40,6 +40,12 @@
   --color-whatsapp: #25d366;
   --color-whatsapp-dark: #128c7e;
 
+  /* "Abierto" status — a warmer olive-green so it sits next to red/dorado
+     without the clash of a generic neon Tailwind green. */
+  --color-open-400: #7bc48c;
+  --color-open-500: #5b9a68;
+  --color-open-600: #4a7f56;
+
   --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-cinzel), ui-serif, Georgia, 'Times New Roman', serif;
 }

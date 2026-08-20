@@ -18,7 +18,7 @@ export default function CancelOrderDialog({
   currentStatus,
   disabled = false,
   onSuccess,
-  buttonClassName = 'rounded-lg border border-red-700 px-3 py-1.5 text-xs font-semibold text-red-300 transition-colors hover:bg-red-900/30 disabled:cursor-not-allowed disabled:opacity-40',
+  buttonClassName = 'min-h-[44px] flex-1 rounded-lg border border-red-700 px-4 text-sm font-bold text-red-300 transition-colors hover:bg-red-900/30 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none',
 }: CancelOrderDialogProps) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');

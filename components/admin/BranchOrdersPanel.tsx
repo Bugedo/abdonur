@@ -19,10 +19,22 @@ interface BranchOrdersPanelProps {
 
 const actionMetaByStatus: Record<OrderStatus, { label: string; classes: string }> = {
   new: { label: 'Nuevo', classes: '' },
-  confirmed: { label: 'Confirmar', classes: 'border-yellow-700 text-yellow-300 hover:bg-yellow-900/30' },
-  on_the_way: { label: 'En camino', classes: 'border-emerald-700 text-emerald-300 hover:bg-emerald-900/30' },
-  ready: { label: 'Preparado', classes: 'border-green-700 text-green-300 hover:bg-green-900/30' },
-  completed: { label: 'Entregado', classes: 'border-slate-600 text-slate-300 hover:bg-slate-800/50' },
+  confirmed: {
+    label: 'Confirmar',
+    classes: 'bg-metallic-400 text-surface-950 hover:brightness-110 active:brightness-95',
+  },
+  on_the_way: {
+    label: 'En camino',
+    classes: 'bg-open-500 text-white hover:brightness-110 active:brightness-95',
+  },
+  ready: {
+    label: 'Preparado',
+    classes: 'bg-open-500 text-white hover:brightness-110 active:brightness-95',
+  },
+  completed: {
+    label: 'Entregado',
+    classes: 'bg-surface-600 text-white hover:bg-surface-500 active:bg-surface-600',
+  },
   cancelled: { label: 'Cancelado', classes: 'border-red-700 text-red-300 hover:bg-red-900/30' },
 };
 
@@ -336,16 +348,16 @@ export default function BranchOrdersPanel({
         </div>
       </div>
 
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      <div className="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {filters.map((filter) => (
           <button
             key={filter.key}
             type="button"
             onClick={() => setActiveFilter(filter.key)}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+            className={`flex h-9 flex-shrink-0 items-center rounded-full border px-4 text-xs font-bold transition-colors ${
               activeFilter === filter.key
-                ? 'border-brand-500 bg-brand-900/40 text-brand-300'
+                ? 'border-metallic-400 bg-metallic-400/15 text-metallic-300'
                 : 'border-surface-500 text-stone-300 hover:bg-surface-700'
             }`}
           >
@@ -363,9 +375,9 @@ export default function BranchOrdersPanel({
               }
               void enablePanelSound();
             }}
-            className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
+            className={`flex h-9 flex-shrink-0 items-center self-start rounded-md border px-3 text-xs font-semibold transition-colors ${
               soundEnabled
-                ? 'border-emerald-700 bg-emerald-900/30 text-emerald-300'
+                ? 'border-open-500 bg-open-500/15 text-open-400'
                 : 'border-surface-500 text-stone-300 hover:bg-surface-700'
             }`}
           >
@@ -387,9 +399,9 @@ export default function BranchOrdersPanel({
           order.status === 'new'
             ? 'border-stone-300/50 bg-stone-100/10'
             : order.status === 'confirmed'
-              ? 'border-yellow-700/60 bg-yellow-900/25'
+              ? 'border-metallic-500/50 bg-metallic-500/10'
               : order.status === 'on_the_way' || order.status === 'ready'
-                ? 'border-green-700/60 bg-green-900/25'
+                ? 'border-open-600/60 bg-open-600/15'
                 : order.status === 'cancelled'
                   ? 'border-red-700/60 bg-red-900/25'
                   : 'border-surface-600 bg-surface-800';
@@ -490,7 +502,7 @@ export default function BranchOrdersPanel({
                     void onChangeStatus(order.id, action.targetStatus);
                   }}
                   disabled={loadingOrderId === order.id || isPast}
-                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${action.classes}`}
+                  className={`min-h-[44px] flex-1 rounded-lg px-4 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none ${action.classes}`}
                 >
                   {loadingOrderId === order.id ? 'Actualizando...' : action.label}
                 </button>
