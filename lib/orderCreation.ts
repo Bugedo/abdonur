@@ -44,6 +44,80 @@ export function validateCreateOrderInput(input: BaseCreateOrderInput): CreateOrd
   return null;
 }
 
+// A combo line (e.g. "Armá tu Docena") is one cart item whose unitPrice is the
+// combo product's own price times how many dozens the customer picked — there's
+// no separate "quantity" field for dozens, so we accept any integer multiplier
+// in this range rather than trusting the client-submitted price outright.
+const MAX_COMBO_MULTIPLIER = 20;
+const MAX_ITEM_QUANTITY = 500;
+const PRICE_EPSILON = 0.01;
+
+interface RepricedItem {
+  product_id: string;
+  quantity: number;
+  unit_price: number;
+}
+
+type RepriceResult =
+  | { ok: true; items: RepricedItem[]; itemsSubtotal: number }
+  | { ok: false; error: string };
+
+/**
+ * Re-derives every line's price from the current `products` table instead of
+ * trusting the client-submitted CartItem prices, which are fully attacker-
+ * controlled (a forged server-action call can set any product.price/unitPrice).
+ */
+async function repriceItems(items: CartItem[]): Promise<RepriceResult> {
+  for (const item of items) {
+    if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > MAX_ITEM_QUANTITY) {
+      return { ok: false, error: 'Cantidad de producto inválida.' };
+    }
+  }
+
+  const productIds = [...new Set(items.map((item) => item.product.id))];
+  const { data: products, error } = await supabaseAdmin
+    .from('products')
+    .select('id, price, is_active')
+    .in('id', productIds);
+
+  if (error || !products) {
+    return { ok: false, error: 'No se pudieron validar los productos. Intentá de nuevo.' };
+  }
+
+  const productById = new Map(products.map((p) => [p.id, p]));
+
+  const repriced: RepricedItem[] = [];
+  let itemsSubtotal = 0;
+
+  for (const item of items) {
+    const dbProduct = productById.get(item.product.id);
+    if (!dbProduct || !dbProduct.is_active) {
+      return { ok: false, error: 'Uno de los productos ya no está disponible. Actualizá el carrito.' };
+    }
+
+    let unitPrice = dbProduct.price;
+
+    if (item.comboDetail) {
+      const claimedMultiplier = item.unitPrice != null ? item.unitPrice / dbProduct.price : 1;
+      const multiplier = Math.round(claimedMultiplier);
+      const isValidMultiplier =
+        multiplier >= 1 &&
+        multiplier <= MAX_COMBO_MULTIPLIER &&
+        Math.abs(dbProduct.price * multiplier - (item.unitPrice ?? dbProduct.price)) < PRICE_EPSILON;
+
+      if (!isValidMultiplier) {
+        return { ok: false, error: 'El precio de un combo no es válido. Actualizá el carrito.' };
+      }
+      unitPrice = dbProduct.price * multiplier;
+    }
+
+    itemsSubtotal += unitPrice * item.quantity;
+    repriced.push({ product_id: item.product.id, quantity: item.quantity, unit_price: unitPrice });
+  }
+
+  return { ok: true, items: repriced, itemsSubtotal };
+}
+
 async function resolveDeliveryPricing(input: BaseCreateOrderInput): Promise<
   | { ok: true; fee: number; distanceKm: number | null }
   | { ok: false; error: string }
@@ -72,10 +146,11 @@ async function resolveDeliveryPricing(input: BaseCreateOrderInput): Promise<
 }
 
 export async function createOrderRecord(input: BaseCreateOrderInput): Promise<CreateOrderResult> {
-  const itemsSubtotal = input.items.reduce(
-    (sum, i) => sum + (i.unitPrice ?? i.product.price) * i.quantity,
-    0
-  );
+  const repriced = await repriceItems(input.items);
+  if (!repriced.ok) {
+    return { success: false, error: repriced.error };
+  }
+  const { itemsSubtotal } = repriced;
 
   const delivery = await resolveDeliveryPricing(input);
   if (!delivery.ok) {
@@ -113,11 +188,9 @@ export async function createOrderRecord(input: BaseCreateOrderInput): Promise<Cr
     return { success: false, error: 'Error al crear el pedido. Intentá de nuevo.' };
   }
 
-  const orderItems = input.items.map((item) => ({
+  const orderItems = repriced.items.map((item) => ({
     order_id: order.id,
-    product_id: item.product.id,
-    quantity: item.quantity,
-    unit_price: item.unitPrice ?? item.product.price,
+    ...item,
   }));
 
   const { error: itemsError } = await supabaseAdmin.from('order_items').insert(orderItems);
