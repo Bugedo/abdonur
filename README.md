@@ -43,9 +43,14 @@ Order flow: **New → Confirmed → On the way / Ready → Completed** (or **Can
 
 Credentials: local `docs/CREDENCIALES_ADMIN.md` (gitignored). Template: `docs/CREDENCIALES_ADMIN.example.md`.
 
-### Testing mode (optional)
+Each admin account's password is its own environment variable — `ADMIN_SUPER_PASSWORD`
+for `admin`, `ADMIN_PASSWORD_<BRANCH_SLUG>` per branch (e.g. `ADMIN_PASSWORD_SAN_VICENTE`).
+An account with no matching env var set cannot log in. `ADMIN_SESSION_SECRET` must also
+be set — the app refuses to sign sessions in production without it.
 
-Set `ADMIN_TESTING_MODE=true` to allow `/admin/*` without login and skip session checks in `updateOrderStatus`.
+### Testing mode (optional, local dev only)
+
+Set `ADMIN_TESTING_MODE=true` to allow `/admin/*` without login and skip session checks in `updateOrderStatus`. The app refuses to start if this is `true` while `NODE_ENV=production`.
 
 ## Development
 

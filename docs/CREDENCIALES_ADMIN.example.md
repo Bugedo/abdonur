@@ -4,6 +4,11 @@ Copy this file to `CREDENCIALES_ADMIN.md` in the same folder and fill in real va
 
 **This example file can be committed. The file with real passwords is in `.gitignore`.**
 
+Each account's password is read from its own environment variable — there is no
+shared/default password. An account with no matching env var set simply cannot
+log in (fails closed). Set these in Vercel project settings (and in `.env.local`
+for local dev).
+
 ---
 
 ## Entry URL
@@ -16,15 +21,22 @@ Copy this file to `CREDENCIALES_ADMIN.md` in the same folder and fill in real va
 | Field | Value |
 |-------|-------|
 | Username | `admin` |
+| Env var | `ADMIN_SUPER_PASSWORD` |
 | Password | *(fill in locally)* |
 
 ## Branches
 
-| Branch | Username | Password |
-|----------|---------|------------|
-| San Vicente | `sanvicente` | *(fill in)* |
-| Alta Córdoba | `altacordoba` | *(fill in)* |
-| Alberdi | `alberdi` | *(fill in)* |
-| Nueva Córdoba | `nuevacordoba` | *(fill in — admin panel + WhatsApp customer orders route to San Vicente)* |
-| Marqués | `marques` | *(fill in)* |
-| Gral. Pueyrredón | `pueyrredon` | *(fill in)* |
+| Branch | Username | Env var | Password |
+|----------|---------|---------|------------|
+| San Vicente | `sanvicente` | `ADMIN_PASSWORD_SAN_VICENTE` | *(fill in)* |
+| Alta Córdoba | `altacordoba` | `ADMIN_PASSWORD_ALTA_CORDOBA` | *(fill in)* |
+| Alberdi | `alberdi` | `ADMIN_PASSWORD_ALBERDI` | *(fill in)* |
+| Nueva Córdoba | `nuevacordoba` | `ADMIN_PASSWORD_NUEVA_CORDOBA` | *(fill in — admin panel + WhatsApp customer orders route to San Vicente)* |
+| Marqués | `marques` | `ADMIN_PASSWORD_MARQUES` | *(fill in)* |
+| Gral. Pueyrredón | `pueyrredon` | `ADMIN_PASSWORD_PUEYRREDON` | *(fill in)* |
+
+Also required in every environment (local + Vercel):
+
+| Env var | Purpose |
+|---------|---------|
+| `ADMIN_SESSION_SECRET` | Signs the admin session cookie. The app refuses to start signing sessions in production without it. |

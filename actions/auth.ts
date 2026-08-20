@@ -2,7 +2,12 @@
 
 import { redirect } from 'next/navigation';
 import { supabaseAdmin } from '@/lib/supabaseServer';
-import { createAdminSession, clearAdminSession, isValidAdminPassword } from '@/lib/adminSession';
+import {
+  createAdminSession,
+  clearAdminSession,
+  isValidSuperAdminPassword,
+  isValidBranchAdminPassword,
+} from '@/lib/adminSession';
 
 function normalizeUsername(value: string) {
   return value
@@ -25,13 +30,12 @@ export async function login(formData: FormData) {
     return { error: 'Usuario y contraseña son obligatorios.' };
   }
 
-  if (!isValidAdminPassword(password)) {
-    return { error: 'Credenciales incorrectas.' };
-  }
-
   const normalizedUsername = normalizeUsername(username);
 
   if (normalizedUsername === 'admin') {
+    if (!isValidSuperAdminPassword(password)) {
+      return { error: 'Credenciales incorrectas.' };
+    }
     await createAdminSession({ role: 'super_admin', username: 'admin' });
     redirect('/admin/admin');
   }
@@ -50,8 +54,8 @@ export async function login(formData: FormData) {
     return normalizedUsername.replace(/\s+/g, '') === compactSlugUsername;
   });
 
-  if (!matchedBranch) {
-    return { error: 'Usuario inválido. Usá el usuario corto de sucursal (ej: sanvicente).' };
+  if (!matchedBranch || !isValidBranchAdminPassword(matchedBranch.slug, password)) {
+    return { error: 'Credenciales incorrectas.' };
   }
 
   // Nueva Cordoba orders are managed from the San Vicente panel.
