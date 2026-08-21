@@ -74,7 +74,7 @@ export default function AdminProductPicker({
                 {category === 'empanadas' ? (
                   <div className="space-y-6">
                     <div className="space-y-3">
-                      <h4 className="text-xs font-semibold uppercase tracking-wide text-brand-500">Árabes</h4>
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-brand-500">Fatay</h4>
                       {fatayRows.map((product) => (
                         <ProductCardInner
                           key={`${product.id}-${product.name}`}

@@ -63,7 +63,7 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
                 {category === 'empanadas' ? (
                   <div className="space-y-6">
                     <div className="space-y-3">
-                      <h3 className="font-display text-base font-semibold tracking-[0.12em] text-brand-500">Árabes</h3>
+                      <h3 className="font-display text-base font-semibold tracking-[0.12em] text-brand-500">Fatay</h3>
                       {fatayRows.map((product) => (
                         <ProductCard key={`${product.id}-${product.name}`} product={product} />
                       ))}

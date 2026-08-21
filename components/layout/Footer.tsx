@@ -1,9 +1,9 @@
 export default function Footer() {
   return (
     <footer className="mt-auto border-t border-metallic-500/30 bg-surface-900/95 shadow-[0_-8px_32px_rgba(0,0,0,0.35)] backdrop-blur-sm">
-      <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-10 sm:flex-row sm:justify-between">
+      <div className="mx-auto flex max-w-3xl flex-col items-center gap-8 px-4 py-10 sm:flex-row sm:items-stretch sm:justify-center">
         {/* Wholesale / franchise */}
-        <div className="rounded-xl border border-metallic-500/25 bg-surface-800/60 p-5 sm:max-w-xs">
+        <div className="w-full rounded-xl border border-metallic-500/25 bg-surface-800/60 p-5 sm:max-w-sm">
           <p className="font-display text-sm font-semibold tracking-wide text-metallic-300">
             Venta por mayor y franquicias
           </p>
@@ -22,13 +22,16 @@ export default function Footer() {
         </div>
 
         {/* Social */}
-        <div className="sm:text-right">
+        <div className="w-full rounded-xl border border-metallic-500/25 bg-surface-800/60 p-5 sm:max-w-sm">
           <p className="font-display text-sm font-semibold tracking-wide text-metallic-300">Seguinos</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-stone-400">
+            Novedades, promos y el detrás de escena de la cocina.
+          </p>
           <a
             href="https://www.instagram.com/abdonurempanadasarabes/"
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-2 inline-flex items-center gap-2 text-sm text-stone-300 transition-colors hover:text-metallic-300"
+            className="mt-3 inline-flex items-center gap-2 text-sm font-bold text-white transition-colors hover:text-metallic-300"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-metallic-400">
               <rect x="2" y="2" width="20" height="20" rx="5" />

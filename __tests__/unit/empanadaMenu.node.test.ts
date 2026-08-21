@@ -34,7 +34,7 @@ test('buildFlavorRows orders unidad, docena, docena y media and skips dos docena
 
   assert.deepEqual(
     rows.map((row) => row.name),
-    ['Árabe x Unidad', 'Árabe x 1 Docena', 'Árabe por 1 Docena y Media']
+    ['Fatay x Unidad', 'Fatay x 1 Docena', 'Fatay por 1 Docena y Media']
   );
 });
 
