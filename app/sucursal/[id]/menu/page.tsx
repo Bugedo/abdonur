@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { Product } from '@/types';
 import MenuClient from '@/components/menu/MenuClient';
 import { getActiveBranchByIdOrSlug } from '@/lib/branches';
+import { getArgentinaWeekday, isProductAvailable } from '@/lib/productAvailability';
 
 interface MenuPageProps {
   params: Promise<{ id: string }>;
@@ -41,6 +42,13 @@ export default async function MenuPage({ params }: MenuPageProps) {
 
   if (!branch) notFound();
 
+  const visibleProducts = products.filter((product) =>
+    isProductAvailable(product, {
+      branchSlug: branch.slug,
+      weekday: getArgentinaWeekday(),
+    })
+  );
+
   return (
     <section className="mx-auto max-w-2xl py-8">
       {/* Back link */}
@@ -59,7 +67,7 @@ export default async function MenuPage({ params }: MenuPageProps) {
 
       {/* Interactive section */}
       <MenuClient
-        products={products}
+        products={visibleProducts}
         branchId={branch.id}
         branchSlug={branch.slug}
         openingHours={branch.opening_hours}

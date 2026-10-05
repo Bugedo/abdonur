@@ -26,6 +26,9 @@ export interface Product {
   category: ProductCategory;
   image_url: string;
   is_active: boolean;
+  available_branch_slugs?: string[] | null;
+  available_weekdays?: number[] | null;
+  allowed_payment_methods?: PaymentMethod[] | null;
 }
 
 // ── Orders ──

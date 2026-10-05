@@ -28,6 +28,14 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
   const [branchOpen, setBranchOpen] = useState<boolean | null>(null);
   const { fatayRows, sfihasFlavorSections, comboProducts, comboFlavorProducts } =
     buildEmpanadaMenuSections(products);
+  const placedEmpanadaProductIds = new Set([
+    ...fatayRows,
+    ...sfihasFlavorSections.flatMap((section) => section.rows),
+    ...comboProducts,
+  ].map((product) => product.id));
+  const promoProducts = products.filter(
+    (product) => product.category === 'empanadas' && !placedEmpanadaProductIds.has(product.id)
+  );
 
   useEffect(() => {
     setBranchOpen(isBranchOpenNow(openingHours));
@@ -100,6 +108,15 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
                             />
                           ))}
                         </div>
+                      </div>
+                    )}
+
+                    {promoProducts.length > 0 && (
+                      <div className="space-y-3">
+                        <h3 className="font-display text-base font-semibold tracking-[0.12em] text-brand-500">Promo</h3>
+                        {promoProducts.map((product) => (
+                          <ProductCard key={product.id} product={product} />
+                        ))}
                       </div>
                     )}
                   </div>

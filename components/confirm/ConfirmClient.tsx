@@ -53,6 +53,16 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
   const deliveryLabel = deliveryMethod === 'pickup' ? 'Retira en local' : 'Envío a domicilio';
   const paymentLabel = paymentMethod === 'cash' ? 'Efectivo al recibir' : 'Transferencia / MercadoPago';
   const isClosed = branchOpen === false;
+  const hasCashOnlyItem = items.some((item) => {
+    const paymentMethods = item.product.allowed_payment_methods;
+    return Boolean(paymentMethods?.length && !paymentMethods.includes('transfer'));
+  });
+
+  useEffect(() => {
+    if (hasCashOnlyItem && paymentMethod === 'transfer') {
+      setPaymentMethod('cash');
+    }
+  }, [hasCashOnlyItem, paymentMethod]);
 
   function buildWhatsAppMessage(orderId: string): string {
     return buildWhatsappOrderMessage({
@@ -318,16 +328,22 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
               </button>
               <button
                 type="button"
+                disabled={hasCashOnlyItem}
                 onClick={() => setPaymentMethod('transfer')}
                 className={`rounded-lg border-2 px-4 py-3 text-sm font-semibold transition-colors ${
-                  paymentMethod === 'transfer'
+                  hasCashOnlyItem
+                    ? 'cursor-not-allowed border-metallic-500/20 bg-surface-700/60 text-stone-600 opacity-50'
+                    : paymentMethod === 'transfer'
                     ? 'border-metallic-400 bg-brand-900/25 text-metallic-200'
                     : 'border-metallic-500/25 bg-surface-700 text-stone-400 hover:border-metallic-500/40'
                 }`}
               >
-                📱 Transferencia / MP
+                📱 Transferencia / MercadoPago
               </button>
             </div>
+            {hasCashOnlyItem && (
+              <p className="mt-2 text-xs text-stone-500">Este producto solo se cobra en efectivo</p>
+            )}
           </div>
 
           <div>

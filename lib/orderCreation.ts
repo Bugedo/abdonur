@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '@/lib/supabaseServer';
 import { quoteDeliveryForBranch } from '@/lib/deliveryQuoteServer';
 import { CartItem, DeliveryMethod, PaymentMethod } from '@/types';
+import { getArgentinaWeekday, isProductAvailable } from '@/lib/productAvailability';
 
 export interface BaseCreateOrderInput {
   branchId: string;
@@ -62,12 +63,21 @@ type RepriceResult =
   | { ok: true; items: RepricedItem[]; itemsSubtotal: number }
   | { ok: false; error: string };
 
+interface ProductAvailabilityContext {
+  branchSlug: string;
+  weekday: number;
+  paymentMethod: PaymentMethod;
+}
+
 /**
  * Re-derives every line's price from the current `products` table instead of
  * trusting the client-submitted CartItem prices, which are fully attacker-
  * controlled (a forged server-action call can set any product.price/unitPrice).
  */
-async function repriceItems(items: CartItem[]): Promise<RepriceResult> {
+async function repriceItems(
+  items: CartItem[],
+  availabilityContext: ProductAvailabilityContext
+): Promise<RepriceResult> {
   for (const item of items) {
     if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > MAX_ITEM_QUANTITY) {
       return { ok: false, error: 'Cantidad de producto inválida.' };
@@ -77,7 +87,7 @@ async function repriceItems(items: CartItem[]): Promise<RepriceResult> {
   const productIds = [...new Set(items.map((item) => item.product.id))];
   const { data: products, error } = await supabaseAdmin
     .from('products')
-    .select('id, price, is_active')
+    .select('id, price, is_active, available_branch_slugs, available_weekdays, allowed_payment_methods')
     .in('id', productIds);
 
   if (error || !products) {
@@ -93,6 +103,13 @@ async function repriceItems(items: CartItem[]): Promise<RepriceResult> {
     const dbProduct = productById.get(item.product.id);
     if (!dbProduct || !dbProduct.is_active) {
       return { ok: false, error: 'Uno de los productos ya no está disponible. Actualizá el carrito.' };
+    }
+
+    if (!isProductAvailable(dbProduct, availabilityContext)) {
+      return {
+        ok: false,
+        error: 'Uno de los productos no está disponible para esta sucursal, día o forma de pago. Actualizá el carrito.',
+      };
     }
 
     let unitPrice = dbProduct.price;
@@ -146,7 +163,21 @@ async function resolveDeliveryPricing(input: BaseCreateOrderInput): Promise<
 }
 
 export async function createOrderRecord(input: BaseCreateOrderInput): Promise<CreateOrderResult> {
-  const repriced = await repriceItems(input.items);
+  const { data: branch, error: branchError } = await supabaseAdmin
+    .from('branches')
+    .select('slug')
+    .eq('id', input.branchId)
+    .single();
+
+  if (branchError || !branch?.slug) {
+    return { success: false, error: 'Sucursal no encontrada.' };
+  }
+
+  const repriced = await repriceItems(input.items, {
+    branchSlug: branch.slug,
+    weekday: getArgentinaWeekday(new Date()),
+    paymentMethod: input.paymentMethod,
+  });
   if (!repriced.ok) {
     return { success: false, error: repriced.error };
   }
