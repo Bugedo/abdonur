@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import { Product } from '@/types';
+import ProductPrice from '@/components/ui/ProductPrice';
 import { useCart } from '@/components/cart/CartProvider';
 import {
   parseProductIncludes,
@@ -27,12 +28,6 @@ export function ProductCardInner({ product, cartActions }: ProductCardInnerProps
   const shouldShowDescription = Boolean(product.description) && normalizedDescription !== normalizedName;
   const includesList = shouldShowDescription ? parseProductIncludes(product.description) : [];
   const showIncludesList = shouldShowDescription && shouldRenderIncludesList(product.description);
-
-  const formattedPrice = new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: 'ARS',
-    minimumFractionDigits: 0,
-  }).format(product.price);
 
   return (
     <div className="group flex items-center gap-4 rounded-xl border border-metallic-500/22 bg-surface-800/88 px-4 py-3 shadow-sm shadow-black/25 ring-1 ring-inset ring-metallic-400/[0.07] backdrop-blur-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-metallic-400/40 hover:bg-surface-800/96 hover:shadow-[0_12px_32px_rgba(0,0,0,0.45)] motion-reduce:transition-colors motion-reduce:hover:translate-y-0">
@@ -64,7 +59,7 @@ export function ProductCardInner({ product, cartActions }: ProductCardInnerProps
             <p className="mt-0.5 text-sm text-stone-500">{product.description}</p>
           )
         )}
-        <p className="mt-1 text-lg font-bold text-metallic-400">{formattedPrice}</p>
+        <ProductPrice product={product} price={product.price} />
       </div>
 
       <div className="flex shrink-0 items-center gap-2">

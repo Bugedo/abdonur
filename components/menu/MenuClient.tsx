@@ -1,19 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { Product, ProductCategory } from '@/types';
 import CartSummary from '@/components/cart/CartSummary';
 import ProductCard from '@/components/ui/ProductCard';
 import ComboProductCard from '@/components/menu/ComboProductCard';
 import BranchClosedNotice from '@/components/ui/BranchClosedNotice';
 import { buildEmpanadaMenuSections, canonicalComboDisplayName, withDisplayName } from '@/lib/empanadaMenu';
-import { isBranchOpenNow } from '@/lib/branchOpenStatus';
+import type { BranchManualStatus } from '@/lib/branchOpenStatus';
+import { useBranchStatus } from '@/components/ui/useBranchStatus';
 
 interface MenuClientProps {
   products: Product[];
   branchId: string;
   branchSlug: string;
   openingHours: string;
+  manualStatus?: BranchManualStatus | null;
+  manualStatusUntil?: string | null;
 }
 
 const categoryTitles: Record<ProductCategory, string> = {
@@ -24,28 +26,25 @@ const categoryTitles: Record<ProductCategory, string> = {
 
 const categoryOrder: ProductCategory[] = ['empanadas', 'comidas', 'postres'];
 
-export default function MenuClient({ products, branchId, branchSlug, openingHours }: MenuClientProps) {
-  const [branchOpen, setBranchOpen] = useState<boolean | null>(null);
+export default function MenuClient({ products, branchId, branchSlug, openingHours, manualStatus, manualStatusUntil }: MenuClientProps) {
+  const branchStatus = useBranchStatus({ openingHours, manualStatus, manualStatusUntil });
+  const regularProducts = products.filter((product) => !product.is_promo);
+  const promoItems = products.filter((product) => product.is_promo);
   const { fatayRows, sfihasFlavorSections, comboProducts, comboFlavorProducts } =
-    buildEmpanadaMenuSections(products);
+    buildEmpanadaMenuSections(regularProducts);
   const placedEmpanadaProductIds = new Set([
     ...fatayRows,
     ...sfihasFlavorSections.flatMap((section) => section.rows),
     ...comboProducts,
   ].map((product) => product.id));
-  const promoProducts = products.filter(
-    (product) => product.category === 'empanadas' && !placedEmpanadaProductIds.has(product.id)
-  );
+  const promoProducts = [
+    ...promoItems,
+    ...regularProducts.filter(
+      (product) => product.category === 'empanadas' && !placedEmpanadaProductIds.has(product.id)
+    ),
+  ];
 
-  useEffect(() => {
-    setBranchOpen(isBranchOpenNow(openingHours));
-    const interval = setInterval(() => {
-      setBranchOpen(isBranchOpenNow(openingHours));
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [openingHours]);
-
-  const productsByCategory = products.reduce(
+  const productsByCategory = regularProducts.reduce(
     (acc, product) => {
       (acc[product.category] = acc[product.category] || []).push(product);
       return acc;
@@ -55,14 +54,26 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
 
   return (
     <>
-      {branchOpen === false && (
-        <BranchClosedNotice openingHours={openingHours} className="mt-6" />
+      {branchStatus?.isOpen === false && (
+        <BranchClosedNotice openingHours={openingHours} status={branchStatus} className="mt-6" />
       )}
 
       {products.length > 0 ? (
         <div className="menu-category-stack mt-6 space-y-10 pb-44">
+          {promoProducts.length > 0 && (
+            <section className="animate-menu-section rounded-2xl border-2 border-metallic-400/70 bg-gradient-to-br from-red-950/80 via-surface-800 to-surface-800 p-4 shadow-[0_0_28px_rgba(212,175,55,0.18)]">
+              <h2 className="font-display mb-4 border-b border-metallic-400/50 pb-2 text-2xl font-bold text-metallic-300">
+                🔥 Promos de hoy
+              </h2>
+              <div className="space-y-3">
+                {promoProducts.map((product) => (
+                  <ProductCard key={product.id} product={product} />
+                ))}
+              </div>
+            </section>
+          )}
           {categoryOrder
-            .filter((cat) => productsByCategory[cat]?.length)
+            .filter((cat) => productsByCategory[cat]?.length || (cat === 'empanadas' && promoItems.length > 0))
             .map((category) => (
               <div key={category} className="animate-menu-section">
                 <h2 className="font-display mb-4 border-b border-metallic-500/35 pb-2 text-2xl font-semibold text-metallic-300 transition-[color,border-color] duration-200 ease-out hover:border-metallic-400/55 hover:text-metallic-200">
@@ -110,15 +121,6 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
                         </div>
                       </div>
                     )}
-
-                    {promoProducts.length > 0 && (
-                      <div className="space-y-3">
-                        <h3 className="font-display text-base font-semibold tracking-[0.12em] text-brand-500">Promo</h3>
-                        {promoProducts.map((product) => (
-                          <ProductCard key={product.id} product={product} />
-                        ))}
-                      </div>
-                    )}
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -136,7 +138,13 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
         </div>
       )}
 
-      <CartSummary branchId={branchId} branchSlug={branchSlug} openingHours={openingHours} />
+      <CartSummary
+        branchId={branchId}
+        branchSlug={branchSlug}
+        openingHours={openingHours}
+        manualStatus={manualStatus}
+        manualStatusUntil={manualStatusUntil}
+      />
     </>
   );
 }

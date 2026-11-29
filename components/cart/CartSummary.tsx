@@ -1,28 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
-import { isBranchOpenNow } from '@/lib/branchOpenStatus';
+import type { BranchManualStatus } from '@/lib/branchOpenStatus';
+import { useBranchStatus } from '@/components/ui/useBranchStatus';
 
 interface CartSummaryProps {
   branchId: string;
   branchSlug: string;
   openingHours: string;
+  manualStatus?: BranchManualStatus | null;
+  manualStatusUntil?: string | null;
 }
 
-export default function CartSummary({ branchSlug, openingHours }: CartSummaryProps) {
-  const { items, totalItems, totalPrice, isMinimumMet, removeLineItem } = useCart();
+export default function CartSummary({ branchSlug, openingHours, manualStatus, manualStatusUntil }: CartSummaryProps) {
+  const { items, totalItems, totalPrice, isMinimumMet, removeLineItem, notice } = useCart();
   const [showItems, setShowItems] = useState(false);
-  const [branchOpen, setBranchOpen] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    setBranchOpen(isBranchOpenNow(openingHours));
-    const interval = setInterval(() => {
-      setBranchOpen(isBranchOpenNow(openingHours));
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [openingHours]);
+  const branchStatus = useBranchStatus({ openingHours, manualStatus, manualStatusUntil });
 
   if (items.length === 0) return null;
 
@@ -32,14 +27,19 @@ export default function CartSummary({ branchSlug, openingHours }: CartSummaryPro
     minimumFractionDigits: 0,
   }).format(totalPrice);
 
-  const isClosed = branchOpen === false;
+  const isClosed = branchStatus?.isOpen === false;
 
   return (
     <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-metallic-500/35 bg-surface-900/93 shadow-[0_-12px_40px_rgba(0,0,0,0.55)] backdrop-blur-md">
       <div className="mx-auto max-w-2xl px-4 py-4">
+        {notice && (
+          <p role="alert" className="mb-3 rounded-lg border border-amber-700/50 bg-amber-900/30 px-3 py-2 text-xs font-semibold text-amber-100">
+            {notice}
+          </p>
+        )}
         {isClosed && (
           <p className="mb-3 text-xs text-amber-200">
-            Local cerrado — podés armar el pedido; el envío por WhatsApp estará disponible al abrir.
+            {branchStatus?.source === 'manual' ? 'Cerrado momentáneamente' : 'Local cerrado'} — podés armar el pedido; el envío por WhatsApp estará disponible al abrir.
           </p>
         )}
 

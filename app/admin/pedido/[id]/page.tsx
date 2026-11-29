@@ -8,6 +8,7 @@ import { requireAdminSession } from '@/lib/adminSession';
 import { logout } from '@/actions/auth';
 import { canOperateOrderBranch } from '@/lib/adminOperationalScope';
 import { firstRelation } from '@/lib/relations';
+import { mapsUrl } from '@/components/admin/orderUi';
 
 async function getOrderWithItems(orderId: string) {
   const { data: order, error: orderError } = await supabaseAdmin
@@ -64,28 +65,30 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
   const deliveryFeeNum = Number(order.delivery_fee ?? 0);
 
   return (
-    <section className="mx-auto max-w-2xl py-4">
-      <Link
-        href="/admin"
-        className="inline-flex items-center gap-1 text-sm text-stone-500 hover:text-brand-400"
-      >
-        ← Volver al panel
-      </Link>
-      <form action={logout} className="mt-3">
-        <button
-          type="submit"
-          className="rounded-lg border border-surface-500 px-3 py-1 text-xs font-semibold text-stone-300 hover:bg-surface-700"
+    <section className="mx-auto max-w-2xl py-2">
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href="/admin"
+          className="inline-flex min-h-11 items-center gap-1 text-base font-semibold text-stone-200 hover:text-brand-400"
         >
-          Cerrar sesión
-        </button>
-      </form>
+          ← Volver a pedidos
+        </Link>
+        <form action={logout}>
+          <button
+            type="submit"
+            className="min-h-11 rounded-lg border border-surface-500 px-3 text-sm font-semibold text-stone-200 hover:bg-surface-700"
+          >
+            Cerrar sesión
+          </button>
+        </form>
+      </div>
 
       <div className="mt-6 space-y-6">
         {/* Order header */}
-        <div className="rounded-xl border border-surface-600 bg-surface-800 p-6">
+        <div className="rounded-xl border border-surface-600 bg-surface-800 p-4">
           <div className="flex items-start justify-between">
             <div>
-              <h1 className="text-2xl font-extrabold text-white">{order.customer_name}</h1>
+              <h1 className="text-2xl font-black text-white">{order.customer_name}</h1>
               <p className="mt-1 text-sm text-stone-500">
                 #{order.id.slice(0, 8).toUpperCase()} · {formattedDate}
               </p>
@@ -101,15 +104,26 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
           </div>
 
           {/* Delivery and payment info */}
-          <div className="mt-4 space-y-2 text-sm">
+          <div className="mt-4 space-y-2 text-base">
             <p className="text-stone-300">
               <span className="font-medium text-stone-400">Entrega:</span>{' '}
               {order.delivery_method === 'delivery' ? 'Envío a domicilio' : 'Retiro en local'}
             </p>
             {order.delivery_method === 'delivery' && order.address && (
-              <p className="text-stone-300">
-                <span className="font-medium text-stone-400">Dirección:</span> {order.address}
-              </p>
+              <div className="rounded-xl border-2 border-metallic-400 bg-metallic-400/10 p-3">
+                {order.status === 'new' && (
+                  <p className="font-extrabold text-metallic-200">¿Llegás a esta dirección?</p>
+                )}
+                <p className="text-lg font-bold text-white">{order.address}</p>
+                <a
+                  href={mapsUrl(order.address)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-sky-400 bg-sky-900/40 px-3 font-bold text-sky-100"
+                >
+                  📍 Ver en mapa
+                </a>
+              </div>
             )}
             {order.delivery_method === 'delivery' && deliveryFeeNum > 0 && (
               <p className="text-stone-300">
@@ -157,11 +171,11 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         </div>
 
         {/* Order items */}
-        <div className="rounded-xl border border-surface-600 bg-surface-800 p-6">
+        <div className="rounded-xl border border-surface-600 bg-surface-800 p-4">
           <h2 className="text-lg font-bold text-white">Detalle del pedido</h2>
           <div className="mt-4 space-y-2">
             {items.map((item) => (
-              <div key={item.id} className="flex items-center justify-between text-sm">
+              <div key={item.id} className="flex items-center justify-between text-base">
                 <span className="text-stone-300">
                   {item.quantity}x {item.products?.name ?? 'Producto'}
                 </span>

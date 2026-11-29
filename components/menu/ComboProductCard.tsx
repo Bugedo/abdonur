@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { useMemo, useState } from 'react';
 import { Product } from '@/types';
+import ProductPrice from '@/components/ui/ProductPrice';
 import { useCart } from '@/components/cart/CartProvider';
 import { stripPresentationFromFlavorName } from '@/lib/empanadaMenu';
 
@@ -37,12 +38,6 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
     [selection]
   );
   const remaining = Math.max(targetCount - selectedCount, 0);
-
-  const formattedPrice = new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: 'ARS',
-    minimumFractionDigits: 0,
-  }).format(product.price * dozenCount);
 
   function resetSelection() {
     const next: Record<string, number> = {};
@@ -110,7 +105,7 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold text-white">{product.name}</h3>
           {product.description && <p className="mt-0.5 text-sm text-stone-500">{product.description}</p>}
-          <p className="mt-1 text-lg font-bold text-metallic-400">{formattedPrice}</p>
+          <ProductPrice product={product} price={product.price * dozenCount} multiplier={dozenCount} />
         </div>
 
         <div className="flex shrink-0 items-center gap-2">

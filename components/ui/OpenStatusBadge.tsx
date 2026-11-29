@@ -1,24 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { isBranchOpenNow } from '@/lib/branchOpenStatus';
+import type { BranchManualStatus } from '@/lib/branchOpenStatus';
+import { useBranchStatus } from '@/components/ui/useBranchStatus';
 
 interface OpenStatusBadgeProps {
   openingHours: string; // e.g. "Lun a Dom 10:00 - 23:00"
+  manualStatus?: BranchManualStatus | null;
+  manualStatusUntil?: string | null;
 }
 
-export default function OpenStatusBadge({ openingHours }: OpenStatusBadgeProps) {
-  const [open, setOpen] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    setOpen(isBranchOpenNow(openingHours));
-
-    const interval = setInterval(() => {
-      setOpen(isBranchOpenNow(openingHours));
-    }, 60_000);
-
-    return () => clearInterval(interval);
-  }, [openingHours]);
+export default function OpenStatusBadge({ openingHours, manualStatus, manualStatusUntil }: OpenStatusBadgeProps) {
+  const status = useBranchStatus({ openingHours, manualStatus, manualStatusUntil });
+  const open = status ? status.isOpen : null;
 
   // Hide badge until hydrated to avoid SSR mismatch
   if (open === null) {

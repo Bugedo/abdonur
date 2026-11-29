@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { supabaseAdmin } from '@/lib/supabaseServer';
 import {
   getBranchClosedCustomerMessage,
-  isBranchOpenNow,
+  getEffectiveBranchStatus,
 } from '@/lib/branchOpenStatus';
 
 export interface CreateOrderInput {
@@ -34,7 +34,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
 
   const { data: branch, error: branchError } = await supabaseAdmin
     .from('branches')
-    .select('opening_hours')
+    .select('opening_hours, manual_status, manual_status_until')
     .eq('id', branchId)
     .single();
 
@@ -42,10 +42,11 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
     return { success: false, error: 'Sucursal no encontrada.' };
   }
 
-  if (!isBranchOpenNow(branch.opening_hours)) {
+  const status = getEffectiveBranchStatus(branch);
+  if (!status.isOpen) {
     return {
       success: false,
-      error: getBranchClosedCustomerMessage(branch.opening_hours),
+      error: getBranchClosedCustomerMessage(branch.opening_hours, status),
     };
   }
 

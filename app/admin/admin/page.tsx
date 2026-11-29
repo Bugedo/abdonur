@@ -9,6 +9,7 @@ import {
   isNuevaCordobaMergedOperator,
   NUEVA_CORDOBA_SLUG,
 } from '@/lib/adminOperationalScope';
+import { getEffectiveBranchStatus, type BranchManualStatus } from '@/lib/branchOpenStatus';
 import { normalizeOrderRelations, RawOrderRow } from '@/lib/relations';
 
 // ── Helpers ──
@@ -104,6 +105,15 @@ export default async function SuperAdminPage() {
                   (o) => o.branch_id === sanVicente.id || o.branch_id === nuevaCordoba.id
                 )
               : allOrders.filter((o) => o.branch_id === branch.id);
+            const manual = branch as Branch & {
+              manual_status?: BranchManualStatus | null;
+              manual_status_until?: string | null;
+            };
+            const open = getEffectiveBranchStatus({
+              opening_hours: branch.opening_hours,
+              manual_status: manual.manual_status ?? 'auto',
+              manual_status_until: manual.manual_status_until ?? null,
+            });
             const newCount = branchOrders.filter((o) => o.status === 'new').length;
             return (
               <Link
@@ -124,7 +134,17 @@ export default async function SuperAdminPage() {
                     </span>
                   )}
                 </div>
-                <p className="mt-3 text-sm text-stone-400">
+                <p
+                  className={`mt-3 inline-block rounded-full border px-3 py-1 text-sm font-bold ${
+                    open.isOpen
+                      ? 'border-emerald-400 bg-emerald-900/40 text-emerald-200'
+                      : 'border-red-400 bg-red-900/40 text-red-200'
+                  }`}
+                >
+                  {open.isOpen ? '● Abierto' : '⏸ Cerrado'}
+                  {open.source === 'manual' ? ' (a mano)' : ''}
+                </p>
+                <p className="mt-2 text-sm text-stone-300">
                   {branchOrders.length} pedido{branchOrders.length !== 1 ? 's' : ''} totales
                 </p>
               </Link>
@@ -136,7 +156,7 @@ export default async function SuperAdminPage() {
       {/* All orders */}
       <div className="mt-8">
         <h2 className="text-lg font-bold text-white">Todos los pedidos</h2>
-        <BranchOrdersPanel orders={allOrders} showBranchName enableSounds={false} />
+        <BranchOrdersPanel orders={allOrders} showBranchName />
       </div>
     </section>
   );

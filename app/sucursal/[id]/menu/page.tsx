@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { Product } from '@/types';
 import MenuClient from '@/components/menu/MenuClient';
 import { getActiveBranchByIdOrSlug } from '@/lib/branches';
-import { getArgentinaWeekday, isProductAvailable } from '@/lib/productAvailability';
+import { getArgentinaMinutes, getArgentinaWeekday, isProductAvailable } from '@/lib/productAvailability';
 
 interface MenuPageProps {
   params: Promise<{ id: string }>;
@@ -46,6 +46,7 @@ export default async function MenuPage({ params }: MenuPageProps) {
     isProductAvailable(product, {
       branchSlug: branch.slug,
       weekday: getArgentinaWeekday(),
+      minutes: getArgentinaMinutes(),
     })
   );
 
@@ -71,6 +72,8 @@ export default async function MenuPage({ params }: MenuPageProps) {
         branchId={branch.id}
         branchSlug={branch.slug}
         openingHours={branch.opening_hours}
+        manualStatus={branch.manual_status}
+        manualStatusUntil={branch.manual_status_until}
       />
     </section>
   );

@@ -11,6 +11,10 @@ interface CancelOrderDialogProps {
   disabled?: boolean;
   onSuccess?: () => void;
   buttonClassName?: string;
+  buttonLabel?: string;
+  dialogTitle?: string;
+  /** Staff must explain why. Defaults to true. */
+  requireReason?: boolean;
 }
 
 export default function CancelOrderDialog({
@@ -18,7 +22,10 @@ export default function CancelOrderDialog({
   currentStatus,
   disabled = false,
   onSuccess,
-  buttonClassName = 'min-h-[44px] flex-1 rounded-lg border border-red-700 px-4 text-sm font-bold text-red-300 transition-colors hover:bg-red-900/30 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none',
+  buttonClassName = 'min-h-12 w-full touch-manipulation rounded-xl border-2 border-red-500 px-4 text-base font-bold text-red-300 transition active:scale-95 hover:bg-red-900/30 disabled:cursor-not-allowed disabled:opacity-40',
+  buttonLabel = 'Cancelar pedido',
+  dialogTitle = 'Cancelar pedido',
+  requireReason = true,
 }: CancelOrderDialogProps) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -35,6 +42,10 @@ export default function CancelOrderDialog({
   }
 
   async function handleConfirm() {
+    if (requireReason && !reason.trim()) {
+      setError('Escribí el motivo para continuar.');
+      return;
+    }
     setLoading(true);
     setError('');
 
@@ -62,7 +73,7 @@ export default function CancelOrderDialog({
         disabled={disabled || loading}
         className={buttonClassName}
       >
-        Cancelar pedido
+        {buttonLabel}
       </button>
 
       {open && (
@@ -81,14 +92,14 @@ export default function CancelOrderDialog({
             aria-labelledby="cancel-order-title"
           >
             <h2 id="cancel-order-title" className="text-lg font-bold text-white">
-              Cancelar pedido
+              {dialogTitle}
             </h2>
             <p className="mt-2 text-sm text-stone-400">
-              Esta acción no se puede deshacer. El pedido pasará a Pedidos pasados.
+              Esta acción no se puede deshacer. El pedido pasará al Historial.
             </p>
 
             <label className="mt-4 block text-sm font-medium text-stone-300" htmlFor={`cancel-reason-${orderId}`}>
-              Motivo (opcional)
+              Motivo (obligatorio)
             </label>
             <textarea
               id={`cancel-reason-${orderId}`}
@@ -96,17 +107,19 @@ export default function CancelOrderDialog({
               onChange={(e) => setReason(e.target.value)}
               rows={3}
               placeholder="Ej: pedido duplicado, no llegamos con el delivery..."
-              className="mt-1 w-full rounded-lg border border-surface-500 bg-surface-900 px-3 py-2 text-sm text-white placeholder:text-stone-500 focus:border-red-600 focus:outline-none"
+              required={requireReason}
+              aria-invalid={Boolean(error)}
+              className="mt-1 w-full rounded-lg border border-surface-500 bg-surface-900 px-3 py-2 text-base text-white placeholder:text-stone-500 focus:border-red-600 focus:outline-none"
             />
 
-            {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+            {error && <p role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
 
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={handleClose}
                 disabled={loading}
-                className="rounded-lg border border-surface-500 px-4 py-2 text-sm font-semibold text-stone-300 hover:bg-surface-700 disabled:opacity-50"
+                className="min-h-12 touch-manipulation rounded-lg border border-surface-500 px-4 py-2 text-base font-semibold text-stone-300 hover:bg-surface-700 disabled:opacity-50"
               >
                 Volver
               </button>
@@ -114,7 +127,7 @@ export default function CancelOrderDialog({
                 type="button"
                 onClick={() => void handleConfirm()}
                 disabled={loading}
-                className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+                className="min-h-12 touch-manipulation rounded-lg bg-red-700 px-4 py-2 text-base font-semibold text-white hover:bg-red-600 disabled:opacity-50"
               >
                 {loading ? 'Cancelando...' : 'Confirmar cancelación'}
               </button>

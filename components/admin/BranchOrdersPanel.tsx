@@ -1,564 +1,431 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AdminOrderWithItems, OrderStatus } from '@/types';
-import OrderStatusBadge from '@/components/admin/OrderStatusBadge';
-import CancelOrderDialog from '@/components/admin/CancelOrderDialog';
+import type { AdminOrderWithItems, OrderStatus } from '@/types';
+import type { BranchManualStatus } from '@/lib/branchOpenStatus';
 import { updateOrderStatus } from '@/actions/updateOrderStatus';
-import { getActionableStatuses } from '@/lib/orderStatusWorkflow';
+import { logout } from '@/actions/auth';
+import OrderCard from '@/components/admin/OrderCard';
+import BranchStatusControl from '@/components/admin/BranchStatusControl';
+import BottomSheet from '@/components/admin/BottomSheet';
+import { useOrderAlerts } from '@/components/admin/useOrderAlerts';
+import { useNow } from '@/components/admin/useNow';
 
-type OrdersFilter = 'all' | 'new' | 'confirmed' | 'on_the_way' | 'ready' | 'past';
+type TabKey = 'new' | 'active' | 'dispatch' | 'history';
+
+const TAB_STORAGE_KEY = 'abdonur-admin-tab';
+const POLL_MS = 5000;
+const STALE_MS = 20000;
+const HISTORY_PAGE = 30;
+
+const TABS: { key: TabKey; label: string; icon: string }[] = [
+  { key: 'new', label: 'Nuevos', icon: '🔔' },
+  { key: 'active', label: 'En curso', icon: '🍳' },
+  { key: 'dispatch', label: 'Listos / En camino', icon: '🛵' },
+  { key: 'history', label: 'Historial', icon: '🧾' },
+];
+
+const EMPTY: Record<TabKey, string> = {
+  new: 'No hay pedidos nuevos. Cuando entre uno, suena y aparece acá.',
+  active: 'No hay pedidos en curso.',
+  dispatch: 'No hay pedidos listos ni en camino.',
+  history: 'Todavía no hay pedidos en el historial.',
+};
+
+function tabOf(status: OrderStatus): TabKey {
+  if (status === 'new') return 'new';
+  if (status === 'confirmed') return 'active';
+  if (status === 'on_the_way' || status === 'ready') return 'dispatch';
+  return 'history';
+}
+
+export interface BranchPanelStatus {
+  branchIds: string[];
+  openingHours: string;
+  manualStatus?: BranchManualStatus | null;
+  manualUntil?: string | null;
+}
 
 interface BranchOrdersPanelProps {
   orders: AdminOrderWithItems[];
   showBranchName?: boolean;
-  /** Branch panels: true. Super-admin all-branches view: false. */
-  enableSounds?: boolean;
-}
-
-const actionMetaByStatus: Record<OrderStatus, { label: string; classes: string }> = {
-  new: { label: 'Nuevo', classes: '' },
-  confirmed: {
-    label: 'Confirmar',
-    classes: 'bg-metallic-400 text-surface-950 hover:brightness-110 active:brightness-95',
-  },
-  on_the_way: {
-    label: 'En camino',
-    classes: 'bg-open-500 text-white hover:brightness-110 active:brightness-95',
-  },
-  ready: {
-    label: 'Preparado',
-    classes: 'bg-open-500 text-white hover:brightness-110 active:brightness-95',
-  },
-  completed: {
-    label: 'Entregado',
-    classes: 'bg-surface-600 text-white hover:bg-surface-500 active:bg-surface-600',
-  },
-  cancelled: { label: 'Cancelado', classes: 'border-red-700 text-red-300 hover:bg-red-900/30' },
-};
-
-function formatDate(date: string) {
-  return new Date(date).toLocaleString('es-AR', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatPrice(price: number) {
-  return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0 }).format(price);
-}
-
-type TimerLevel = 'green' | 'yellow' | 'red';
-
-function getElapsedMs(createdAt: string, nowMs: number) {
-  const createdMs = new Date(createdAt).getTime();
-  return Math.max(0, nowMs - createdMs);
-}
-
-function getTimerLevel(elapsedMs: number): TimerLevel {
-  const elapsedMinutes = elapsedMs / 60000;
-  if (elapsedMinutes < 20) return 'green';
-  if (elapsedMinutes < 40) return 'yellow';
-  return 'red';
-}
-
-/**
- * Elapsed time since the order was created — only while the order is still
- * pending staff action ('new') or actively being fulfilled ('on_the_way' /
- * 'ready'). Once it's confirmed-but-not-yet-dispatched, or done (completed /
- * cancelled), the countdown no longer means anything to staff, so no timer
- * is shown at all instead of a stale or fabricated number.
- */
-function getOrderElapsedMs(order: AdminOrderWithItems, nowMs: number): number | null {
-  if (order.status === 'new' || order.status === 'on_the_way' || order.status === 'ready') {
-    return getElapsedMs(order.created_at, nowMs);
-  }
-  return null;
-}
-
-function formatElapsed(elapsedMs: number) {
-  const totalSeconds = Math.floor(elapsedMs / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-
-  return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  /** 'app' = full-screen seller app (branch panel). 'embedded' = plain list (super admin overview). */
+  variant?: 'app' | 'embedded';
+  title?: string;
+  status?: BranchPanelStatus;
+  links?: { create: string; stats: string; back?: string };
 }
 
 export default function BranchOrdersPanel({
   orders,
   showBranchName = false,
-  enableSounds = true,
+  variant = 'embedded',
+  title = 'Pedidos',
+  status,
+  links,
 }: BranchOrdersPanelProps) {
+  const isApp = variant === 'app';
   const router = useRouter();
-  const [expandedOrderIds, setExpandedOrderIds] = useState<Set<string>>(new Set());
-  const [loadingOrderId, setLoadingOrderId] = useState<string | null>(null);
-  const [errorsByOrder, setErrorsByOrder] = useState<Record<string, string>>({});
-  const [activeFilter, setActiveFilter] = useState<OrdersFilter>('all');
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  const [soundEnabled, setSoundEnabled] = useState(enableSounds);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const lastBeepKeyRef = useRef<string | null>(null);
-  const knownOrderIdsRef = useRef<Set<string>>(new Set());
-  const hasInitializedOrdersRef = useRef(false);
+  const nowMs = useNow();
+  const [tab, setTab] = useState<TabKey>('new');
+  const [overrides, setOverrides] = useState<Record<string, { status: OrderStatus; base: OrderStatus }>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(() => Date.now());
+  const [online, setOnline] = useState(true);
 
+  // Restore the last tab (client only, tolerant of blocked storage).
   useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const unlockAudioContext = useCallback(async (): Promise<AudioContext | null> => {
-    if (!enableSounds) return null;
-    const AudioCtx =
-      window.AudioContext ||
-      (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-    const ctx = audioContextRef.current ?? new AudioCtx();
-    audioContextRef.current = ctx;
-    if (ctx.state === 'suspended') {
-      try {
-        await ctx.resume();
-      } catch {
-        return null;
-      }
+    try {
+      const saved = localStorage.getItem(TAB_STORAGE_KEY);
+      if (saved && TABS.some((t) => t.key === saved)) setTab(saved as TabKey);
+    } catch {
+      /* ignore */
     }
-    return ctx.state === 'running' ? ctx : null;
-  }, [enableSounds]);
-
-  const getAudioContext = useCallback(async (): Promise<AudioContext | null> => {
-    if (!soundEnabled || !enableSounds) return null;
-    return unlockAudioContext();
-  }, [soundEnabled, enableSounds, unlockAudioContext]);
-
-  const playTimerBeepOn = useCallback((ctx: AudioContext) => {
-    const oscillator = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    oscillator.type = 'sine';
-    oscillator.frequency.value = 880;
-
-    const startAt = ctx.currentTime;
-    gain.gain.setValueAtTime(0.0001, startAt);
-    gain.gain.exponentialRampToValueAtTime(0.16, startAt + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.18);
-
-    oscillator.connect(gain);
-    gain.connect(ctx.destination);
-    oscillator.start(startAt);
-    oscillator.stop(startAt + 0.18);
   }, []);
 
-  const playTimerBeep = useCallback(async () => {
-    if (!soundEnabled || !enableSounds) return;
-    const ctx = await getAudioContext();
-    if (!ctx) return;
-    playTimerBeepOn(ctx);
-  }, [getAudioContext, soundEnabled, enableSounds, playTimerBeepOn]);
-
-  const playNewOrderSoundOn = useCallback((ctx: AudioContext) => {
-    const notes = [1046, 1318];
-    const base = ctx.currentTime;
-
-    notes.forEach((freq, index) => {
-      const oscillator = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      oscillator.type = 'triangle';
-      oscillator.frequency.value = freq;
-
-      const startAt = base + index * 0.2;
-      gain.gain.setValueAtTime(0.0001, startAt);
-      gain.gain.exponentialRampToValueAtTime(0.18, startAt + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.16);
-
-      oscillator.connect(gain);
-      gain.connect(ctx.destination);
-      oscillator.start(startAt);
-      oscillator.stop(startAt + 0.16);
-    });
+  const selectTab = useCallback((next: TabKey) => {
+    setTab(next);
+    try {
+      localStorage.setItem(TAB_STORAGE_KEY, next);
+    } catch {
+      /* ignore */
+    }
   }, []);
 
-  const playNewOrderSound = useCallback(async () => {
-    if (!soundEnabled || !enableSounds) return;
-    const ctx = await getAudioContext();
-    if (!ctx) return;
-    playNewOrderSoundOn(ctx);
-  }, [getAudioContext, soundEnabled, enableSounds, playNewOrderSoundOn]);
-
-  const enablePanelSound = useCallback(async () => {
-    const ctx = await unlockAudioContext();
-    if (!ctx) return;
-    setSoundEnabled(true);
-    playTimerBeepOn(ctx);
-  }, [unlockAudioContext, playTimerBeepOn]);
-
+  // Polling + freshness tracking.
   useEffect(() => {
-    if (!enableSounds || !soundEnabled) return;
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        void unlockAudioContext();
-      }
+    const id = window.setInterval(() => router.refresh(), POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') router.refresh();
     };
-
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [enableSounds, soundEnabled, unlockAudioContext]);
-
-  const sortedOrders = useMemo(
-    () => [...orders].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()),
-    [orders]
-  );
-
-  const counters = useMemo(() => {
-    const newCount = sortedOrders.filter((o) => o.status === 'new').length;
-    const confirmedCount = sortedOrders.filter((o) => o.status === 'confirmed').length;
-    const onTheWayCount = sortedOrders.filter((o) => o.status === 'on_the_way').length;
-    const readyCount = sortedOrders.filter((o) => o.status === 'ready').length;
-    const pastCount = sortedOrders.filter((o) => o.status === 'completed' || o.status === 'cancelled').length;
-    return {
-      all: sortedOrders.length - pastCount,
-      new: newCount,
-      confirmed: confirmedCount,
-      on_the_way: onTheWayCount,
-      ready: readyCount,
-      past: pastCount,
-    };
-  }, [sortedOrders]);
-
-  const visibleOrders = useMemo(() => {
-    if (activeFilter === 'all') {
-      return sortedOrders.filter((o) => o.status !== 'completed' && o.status !== 'cancelled');
-    }
-    if (activeFilter === 'past') {
-      return sortedOrders.filter((o) => o.status === 'completed' || o.status === 'cancelled');
-    }
-    return sortedOrders.filter((o) => o.status === activeFilter);
-  }, [activeFilter, sortedOrders]);
-
-  useEffect(() => {
-    if (!soundEnabled || !enableSounds) return;
-
-    // Alarm only while order is not yet "on_the_way" or "ready".
-    const monitoredOrders = sortedOrders.filter((o) => o.status === 'new' || o.status === 'confirmed');
-    if (monitoredOrders.length === 0) return;
-
-    const highestLevel = monitoredOrders.reduce<TimerLevel>((current, order) => {
-      const level = getTimerLevel(getElapsedMs(order.created_at, nowMs));
-      if (level === 'red') return 'red';
-      if (level === 'yellow' && current === 'green') return 'yellow';
-      return current;
-    }, 'green');
-
-    if (highestLevel === 'green') return;
-
-    const second = Math.floor(nowMs / 1000) % 60;
-    const minuteBucket = Math.floor(nowMs / 60000);
-    const slot = highestLevel === 'red' ? Math.floor(second / 20) : 0;
-    const shouldBeep = highestLevel === 'yellow' ? second === 0 : second % 20 === 0;
-
-    if (!shouldBeep) return;
-
-    const beepKey = `${highestLevel}-${minuteBucket}-${slot}`;
-    if (lastBeepKeyRef.current === beepKey) return;
-    lastBeepKeyRef.current = beepKey;
-    void playTimerBeep();
-  }, [nowMs, sortedOrders, soundEnabled, playTimerBeep, enableSounds]);
-
-  // Auto-refresh so new orders enter without manual F5.
-  useEffect(() => {
-    const refreshTimer = window.setInterval(() => {
+    const onOnline = () => {
+      setOnline(true);
       router.refresh();
-    }, 5000);
-    return () => window.clearInterval(refreshTimer);
+    };
+    const onOffline = () => setOnline(false);
+    setOnline(navigator.onLine);
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
   }, [router]);
 
-  // Detect new orders and play a distinct notification sound.
+  // Every successful refresh hands us a fresh props array.
   useEffect(() => {
-    const currentIds = new Set(sortedOrders.map((order) => order.id));
-    if (!hasInitializedOrdersRef.current) {
-      knownOrderIdsRef.current = currentIds;
-      hasInitializedOrdersRef.current = true;
-      return;
-    }
+    setLastUpdated(Date.now());
+    setOverrides((prev) => {
+      const next: Record<string, { status: OrderStatus; base: OrderStatus }> = {};
+      for (const [id, ov] of Object.entries(prev)) {
+        const server = orders.find((o) => o.id === id);
+        // Keep only while the server still shows the state we started from.
+        if (server && server.status === ov.base) next[id] = ov;
+      }
+      return Object.keys(next).length === Object.keys(prev).length ? prev : next;
+    });
+  }, [orders]);
 
-    const hasNewOrder = sortedOrders.some((order) => !knownOrderIdsRef.current.has(order.id));
-    if (hasNewOrder) {
-      void playNewOrderSound();
-    }
-    knownOrderIdsRef.current = currentIds;
-  }, [sortedOrders, playNewOrderSound]);
+  const effective = useMemo(
+    () => orders.map((o) => (overrides[o.id] ? { ...o, status: overrides[o.id].status } : o)),
+    [orders, overrides]
+  );
 
-  async function onChangeStatus(orderId: string, nextStatus: OrderStatus) {
-    setLoadingOrderId(orderId);
-    setErrorsByOrder((prev) => ({ ...prev, [orderId]: '' }));
+  const grouped = useMemo(() => {
+    const g: Record<TabKey, AdminOrderWithItems[]> = { new: [], active: [], dispatch: [], history: [] };
+    for (const o of effective) g[tabOf(o.status)].push(o);
+    const byAge = (a: AdminOrderWithItems, b: AdminOrderWithItems) =>
+      new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    g.new.sort(byAge);
+    g.active.sort(byAge);
+    g.dispatch.sort(byAge);
+    g.history.sort((a, b) => byAge(b, a));
+    return g;
+  }, [effective]);
 
-    const result = await updateOrderStatus(orderId, nextStatus);
+  const alerts = useOrderAlerts({
+    enabled: isApp,
+    pendingOrders: grouped.new,
+  });
+
+  async function onAdvance(order: AdminOrderWithItems, target: OrderStatus) {
+    setBusyId(order.id);
+    setErrors((p) => ({ ...p, [order.id]: '' }));
+    const result = await updateOrderStatus(order.id, target);
     if (!result.success) {
-      setErrorsByOrder((prev) => ({
-        ...prev,
-        [orderId]: result.error ?? 'No se pudo actualizar el pedido.',
-      }));
+      setErrors((p) => ({ ...p, [order.id]: result.error ?? 'No se pudo actualizar el pedido.' }));
+    } else {
+      setOverrides((p) => ({ ...p, [order.id]: { status: target, base: order.status } }));
+      router.refresh();
     }
-
-    setLoadingOrderId(null);
+    setBusyId(null);
   }
 
-  if (orders.length === 0) {
+  function onCancelled(order: AdminOrderWithItems) {
+    setOverrides((p) => ({ ...p, [order.id]: { status: 'cancelled', base: order.status } }));
+    router.refresh();
+  }
+
+  const newCount = grouped.new.length;
+  const stale = !online || (nowMs > 0 && nowMs - lastUpdated > STALE_MS);
+  const secondsAgo = nowMs > 0 ? Math.max(0, Math.round((nowMs - lastUpdated) / 1000)) : 0;
+
+  const list = tab === 'history' ? grouped.history.slice(0, historyLimit) : grouped[tab];
+
+  const tabBar = (
+    <nav
+      aria-label="Secciones de pedidos"
+      className={
+        isApp
+          ? 'shrink-0 border-t border-surface-500 bg-surface-900 pb-[env(safe-area-inset-bottom)]'
+          : 'sticky top-0 z-10 rounded-xl border border-surface-500 bg-surface-900'
+      }
+    >
+      <ul className={`grid ${isApp ? 'grid-cols-5' : 'grid-cols-4'}`}>
+        {TABS.map((t) => {
+          const active = tab === t.key;
+          const count = grouped[t.key].length;
+          return (
+            <li key={t.key}>
+              <button
+                type="button"
+                onClick={() => selectTab(t.key)}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex min-h-16 w-full touch-manipulation flex-col items-center justify-center gap-0.5 px-0.5 text-center transition active:scale-95 ${
+                  active ? 'text-metallic-300' : 'text-stone-300'
+                }`}
+              >
+                {active && <span aria-hidden className="absolute inset-x-3 top-0 h-1 rounded-b bg-metallic-400" />}
+                <span aria-hidden className="relative text-2xl leading-none">
+                  {t.icon}
+                  {t.key === 'new' && newCount > 0 && (
+                    <span className="absolute -right-3 -top-2 min-w-6 rounded-full bg-red-600 px-1.5 text-center text-sm font-black leading-6 text-white ring-2 ring-surface-900">
+                      {newCount}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[13px] font-bold leading-tight">{t.label}</span>
+                {t.key !== 'new' && t.key !== 'history' && count > 0 && (
+                  <span className="sr-only">{count} pedidos</span>
+                )}
+                {t.key === 'new' && newCount > 0 && <span className="sr-only">{newCount} sin atender</span>}
+              </button>
+            </li>
+          );
+        })}
+        {isApp && (
+          <li>
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              className="flex min-h-16 w-full touch-manipulation flex-col items-center justify-center gap-0.5 px-0.5 text-stone-300 transition active:scale-95"
+            >
+              <span aria-hidden className="text-2xl leading-none">☰</span>
+              <span className="text-[13px] font-bold leading-tight">Más</span>
+            </button>
+          </li>
+        )}
+      </ul>
+    </nav>
+  );
+
+  const listBody = (
+    <div className="space-y-4">
+      {tab !== 'new' && newCount > 0 && (
+        <button
+          type="button"
+          onClick={() => selectTab('new')}
+          className="min-h-14 w-full touch-manipulation rounded-xl border-2 border-red-300 bg-red-700 px-4 text-lg font-black text-white active:scale-95"
+        >
+          🔔 {newCount} pedido{newCount > 1 ? 's' : ''} nuevo{newCount > 1 ? 's' : ''} sin atender · Ver
+        </button>
+      )}
+
+      {list.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-surface-500 bg-surface-800 p-8 text-center text-lg text-stone-300">
+          <p>{EMPTY[tab]}</p>
+          {isApp && tab === 'new' && links?.create && (
+            <Link
+              href={links.create}
+              className="mt-4 inline-flex min-h-12 items-center rounded-xl border border-metallic-400 px-4 text-base font-bold text-metallic-300"
+            >
+              + Crear pedido manual
+            </Link>
+          )}
+        </div>
+      ) : (
+        list.map((order) => (
+          <OrderCard
+            key={order.id}
+            order={order}
+            showBranchName={showBranchName}
+            busy={busyId === order.id}
+            error={errors[order.id]}
+            onAdvance={onAdvance}
+            onCancelled={onCancelled}
+          />
+        ))
+      )}
+
+      {tab === 'history' && grouped.history.length > historyLimit && (
+        <button
+          type="button"
+          onClick={() => setHistoryLimit((n) => n + HISTORY_PAGE)}
+          className="min-h-12 w-full touch-manipulation rounded-xl border border-surface-500 text-base font-bold text-stone-100 active:scale-95"
+        >
+          Ver más ({grouped.history.length - historyLimit} restantes)
+        </button>
+      )}
+    </div>
+  );
+
+  if (!isApp) {
     return (
-      <div className="mt-4 rounded-xl border border-dashed border-surface-500 bg-surface-800 p-12 text-center text-stone-500">
-        <p>No hay pedidos todavía.</p>
+      <div className="mt-4 space-y-4">
+        {tabBar}
+        {listBody}
       </div>
     );
   }
 
-  const filters: { key: OrdersFilter; label: string }[] = [
-    { key: 'all', label: 'Activos' },
-    { key: 'new', label: 'Nuevo' },
-    { key: 'confirmed', label: 'Confirmado' },
-    { key: 'on_the_way', label: 'En camino' },
-    { key: 'ready', label: 'Preparado' },
-    { key: 'past', label: 'Pedidos pasados' },
-  ];
+  const showOverlay = !alerts.dismissed;
 
   return (
-    <div className="mt-4 space-y-3">
-      <div className="rounded-xl border border-surface-600 bg-surface-800 p-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">Referencia de colores</p>
-        <div className="mt-2 flex flex-wrap gap-2 text-xs">
-          <span className="rounded-full border border-stone-300 bg-stone-100 px-2.5 py-1 font-semibold text-stone-900">
-            Nuevo (blanco)
-          </span>
-          <span className="rounded-full border border-yellow-700 bg-yellow-900/40 px-2.5 py-1 font-semibold text-yellow-300">
-            Confirmado (amarillo)
-          </span>
-          <span className="rounded-full border border-green-700 bg-green-900/40 px-2.5 py-1 font-semibold text-green-300">
-            En camino / Preparado (verde)
-          </span>
-          <span className="rounded-full border border-slate-700 bg-slate-900/40 px-2.5 py-1 font-semibold text-slate-300">
-            Entregado (pasado)
-          </span>
-          <span className="rounded-full border border-red-700 bg-red-900/40 px-2.5 py-1 font-semibold text-red-300">
-            Cancelado (pasado)
-          </span>
-        </div>
+    <div className="fixed inset-0 z-40 flex flex-col bg-surface-950 text-stone-100">
+      {/* Screen-reader announcement for incoming orders */}
+      <div aria-live="assertive" role="status" className="sr-only">
+        {alerts.announcement}
       </div>
 
-      <div className="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {filters.map((filter) => (
-          <button
-            key={filter.key}
-            type="button"
-            onClick={() => setActiveFilter(filter.key)}
-            className={`flex h-9 flex-shrink-0 items-center rounded-full border px-4 text-xs font-bold transition-colors ${
-              activeFilter === filter.key
-                ? 'border-metallic-400 bg-metallic-400/15 text-metallic-300'
-                : 'border-surface-500 text-stone-300 hover:bg-surface-700'
-            }`}
+      <header className="shrink-0 border-b border-surface-500 bg-surface-900 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="min-w-0 truncate text-xl font-black text-white">{title}</h1>
+          <p
+            className={`shrink-0 text-sm font-bold ${stale ? 'text-red-300' : 'text-emerald-300'}`}
+            role="status"
           >
-            {filter.label} ({counters[filter.key]})
-          </button>
-        ))}
+            <span aria-hidden>{stale ? '⚠ ' : '● '}</span>
+            {stale
+              ? online
+                ? `Sin actualizar hace ${secondsAgo} s`
+                : 'Sin conexión'
+              : `En vivo · hace ${secondsAgo} s`}
+          </p>
         </div>
-        {enableSounds && (
+        <div className="mt-2 flex items-stretch gap-2">
+          {status && (
+            <BranchStatusControl
+              branchIds={status.branchIds}
+              openingHours={status.openingHours}
+              manualStatus={status.manualStatus}
+              manualUntil={status.manualUntil}
+            />
+          )}
           <button
             type="button"
             onClick={() => {
-              if (soundEnabled) {
-                setSoundEnabled(false);
-                return;
-              }
-              void enablePanelSound();
+              if (!alerts.started) void alerts.start();
+              else if (alerts.muted) alerts.unmute();
+              else alerts.mute();
             }}
-            className={`flex h-9 flex-shrink-0 items-center self-start rounded-md border px-3 text-xs font-semibold transition-colors ${
-              soundEnabled
-                ? 'border-open-500 bg-open-500/15 text-open-400'
-                : 'border-surface-500 text-stone-300 hover:bg-surface-700'
+            aria-pressed={alerts.started && !alerts.muted}
+            className={`flex min-h-14 w-20 shrink-0 touch-manipulation flex-col items-center justify-center self-start rounded-xl border-2 px-1 text-center text-xs font-bold transition active:scale-95 ${
+              alerts.started && !alerts.muted
+                ? 'border-emerald-400 bg-emerald-900/40 text-emerald-100'
+                : 'border-amber-400 bg-amber-900/40 text-amber-100'
             }`}
           >
-            {soundEnabled ? 'Sonido ON' : 'Sonido OFF'}
+            <span aria-hidden className="text-xl leading-none">
+              {alerts.started && !alerts.muted ? '🔊' : '🔇'}
+            </span>
+            {!alerts.started ? 'Activar sonido' : alerts.muted ? 'Silenciado 5 min' : 'Sonido ON'}
           </button>
-        )}
-      </div>
+        </div>
+      </header>
 
-      {visibleOrders.map((order) => {
-        const isExpanded = expandedOrderIds.has(order.id);
-        const isPast = order.status === 'completed' || order.status === 'cancelled';
-        const actionsForOrder = getActionableStatuses(order.status, order.delivery_method)
-          .map((status) => ({
-            targetStatus: status,
-            ...actionMetaByStatus[status],
-          }))
-          .filter((action) => action.targetStatus !== 'new' && action.targetStatus !== 'cancelled');
-        const cardColor =
-          order.status === 'new'
-            ? 'border-stone-300/50 bg-stone-100/10'
-            : order.status === 'confirmed'
-              ? 'border-metallic-500/50 bg-metallic-500/10'
-              : order.status === 'on_the_way' || order.status === 'ready'
-                ? 'border-open-600/60 bg-open-600/15'
-                : order.status === 'cancelled'
-                  ? 'border-red-700/60 bg-red-900/25'
-                  : 'border-surface-600 bg-surface-800';
+      {alerts.ringing && (
+        <button
+          type="button"
+          onClick={alerts.mute}
+          className="shrink-0 touch-manipulation bg-brand-500 px-4 py-2 text-base font-extrabold text-white"
+        >
+          🔔 Sonando: {newCount} pedido{newCount > 1 ? 's' : ''} sin atender · Silenciar 5 min
+        </button>
+      )}
 
-        const elapsedMs = getOrderElapsedMs(order, nowMs);
+      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+        <div className="mx-auto w-full max-w-2xl">{listBody}</div>
+      </main>
 
-        return (
-          <article
-            key={order.id}
-            onClick={() =>
-              setExpandedOrderIds((prev) => {
-                const next = new Set(prev);
-                if (next.has(order.id)) {
-                  next.delete(order.id);
-                } else {
-                  next.add(order.id);
-                }
-                return next;
-              })
-            }
-            className={`relative cursor-pointer rounded-xl border px-4 pb-4 pt-10 transition-all hover:border-brand-600 ${cardColor}`}
+      {tabBar}
+
+      <BottomSheet open={moreOpen} onClose={() => setMoreOpen(false)} title="Más opciones">
+        <div className="space-y-2">
+          {links?.create && (
+            <Link
+              href={links.create}
+              className="flex min-h-14 items-center rounded-xl border border-surface-500 bg-surface-700 px-4 text-lg font-bold text-white"
+            >
+              ➕ Crear pedido
+            </Link>
+          )}
+          {links?.stats && (
+            <Link
+              href={links.stats}
+              className="flex min-h-14 items-center rounded-xl border border-surface-500 bg-surface-700 px-4 text-lg font-bold text-white"
+            >
+              📊 Estadísticas
+            </Link>
+          )}
+          {links?.back && (
+            <Link
+              href={links.back}
+              className="flex min-h-14 items-center rounded-xl border border-surface-500 bg-surface-700 px-4 text-lg font-bold text-white"
+            >
+              ← Volver al panel general
+            </Link>
+          )}
+          <form action={logout}>
+            <button
+              type="submit"
+              className="flex min-h-14 w-full touch-manipulation items-center rounded-xl border border-red-500 px-4 text-lg font-bold text-red-300"
+            >
+              Cerrar sesión
+            </button>
+          </form>
+        </div>
+      </BottomSheet>
+
+      {showOverlay && (
+        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-surface-950 px-6 text-center">
+          <p className="text-sm font-bold uppercase tracking-widest text-metallic-300">Abdonur</p>
+          <h2 className="text-3xl font-black text-white">{title}</h2>
+          <p className="max-w-sm text-lg text-stone-200">
+            Tocá para empezar. Vas a escuchar una alarma cuando entre un pedido y la pantalla se
+            mantiene encendida.
+          </p>
+          <button
+            type="button"
+            onClick={() => void alerts.start()}
+            className="min-h-16 w-full max-w-sm touch-manipulation rounded-2xl bg-emerald-600 px-6 text-2xl font-black text-white transition active:scale-95 hover:bg-emerald-500"
           >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex-1 text-left">
-                <p className="font-semibold text-white">{order.customer_name}</p>
-                <p className="mt-0.5 text-xs text-stone-500">
-                  #{order.id.slice(0, 8).toUpperCase()} · {formatDate(order.created_at)}
-                </p>
-                {showBranchName && order.branches?.name && (
-                  <p className="mt-1 text-xs font-medium text-brand-400">{order.branches.name}</p>
-                )}
-                <p className="mt-1 text-xs text-stone-400">
-                  {order.delivery_method === 'delivery' ? 'Envío a domicilio' : 'Retiro en local'}
-                  {' · '}
-                  {order.payment_method === 'cash' ? 'Efectivo' : 'Transferencia'}
-                </p>
-                {order.address && <p className="mt-1 text-xs text-stone-400">{order.address}</p>}
-                {order.delivery_method === 'delivery' &&
-                  order.delivery_fee != null &&
-                  Number(order.delivery_fee) > 0 && (
-                    <p className="mt-1 text-xs text-stone-400">
-                      Envío {formatPrice(Number(order.delivery_fee))}
-                      {order.delivery_distance_km != null && (
-                        <span className="text-stone-500">
-                          {' '}(~{Number(order.delivery_distance_km).toFixed(1)} km)
-                        </span>
-                      )}
-                    </p>
-                  )}
-                {order.notes && order.status !== 'cancelled' && (
-                  <p className="mt-1 text-xs text-stone-400">{order.notes}</p>
-                )}
-                {order.status === 'cancelled' && (
-                  <p className="mt-2 rounded-md border border-red-800/50 bg-red-950/30 px-2 py-1.5 text-xs text-red-200">
-                    <span className="font-semibold text-red-300">Cancelado</span>
-                    {order.cancelled_at && (
-                      <span className="text-red-200/80"> · {formatDate(order.cancelled_at)}</span>
-                    )}
-                    {order.cancellation_reason && (
-                      <span className="mt-0.5 block text-red-100">{order.cancellation_reason}</span>
-                    )}
-                  </p>
-                )}
-              </div>
-
-                <div className="text-right">
-                  <OrderStatusBadge status={order.status} />
-                  <p className="mt-1 text-sm font-bold text-white">{formatPrice(order.total_price)}</p>
-                </div>
-              </div>
-
-            {elapsedMs !== null && (() => {
-              const level = getTimerLevel(elapsedMs);
-              const timerClasses =
-                order.status === 'cancelled'
-                  ? 'border-red-700 bg-red-900/30 text-red-300'
-                  : level === 'green'
-                    ? 'border-emerald-700 bg-emerald-900/30 text-emerald-300'
-                    : level === 'yellow'
-                      ? 'border-yellow-700 bg-yellow-900/30 text-yellow-300'
-                      : 'border-red-700 bg-red-900/30 text-red-300';
-              return (
-                <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2">
-                  <p className={`inline-flex rounded-lg border px-5 py-1.5 text-xl font-extrabold tracking-wide shadow-lg ${timerClasses}`}>
-                    {formatElapsed(elapsedMs)}
-                  </p>
-                </div>
-              );
-            })()}
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              {actionsForOrder.map((action) => (
-                <button
-                  key={`${order.id}-${action.targetStatus}`}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void onChangeStatus(order.id, action.targetStatus);
-                  }}
-                  disabled={loadingOrderId === order.id || isPast}
-                  className={`min-h-[44px] flex-1 rounded-lg px-4 text-sm font-bold transition-all disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none ${action.classes}`}
-                >
-                  {loadingOrderId === order.id ? 'Actualizando...' : action.label}
-                </button>
-              ))}
-              <CancelOrderDialog
-                orderId={order.id}
-                currentStatus={order.status}
-                disabled={loadingOrderId === order.id || isPast}
-              />
-            </div>
-
-            {errorsByOrder[order.id] && <p className="mt-2 text-xs text-red-400">{errorsByOrder[order.id]}</p>}
-
-            {isExpanded && (
-              <div className="mt-4">
-                <div className="rounded-lg border border-surface-600 bg-surface-900/40 p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">Detalle de comida</p>
-                  {(order.order_items ?? []).length === 0 ? (
-                    <p className="mt-2 text-sm text-stone-500">Sin items cargados.</p>
-                  ) : (
-                    <div className="mt-2 space-y-1.5">
-                      {(order.order_items ?? []).map((item) => (
-                        <div key={item.id} className="flex items-center justify-between text-sm">
-                          <span className="text-stone-300">
-                            {item.quantity}x {item.products?.name ?? 'Producto'}
-                          </span>
-                          <span className="font-medium text-white">{formatPrice(item.unit_price * item.quantity)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {order.delivery_method === 'delivery' &&
-                    order.delivery_fee != null &&
-                    Number(order.delivery_fee) > 0 && (
-                      <div className="mt-3 space-y-1 border-t border-surface-600 pt-3 text-xs text-stone-400">
-                        <div className="flex justify-between">
-                          <span>Envío</span>
-                          <span className="font-medium text-stone-200">
-                            {formatPrice(Number(order.delivery_fee))}
-                          </span>
-                        </div>
-                        {order.delivery_distance_km != null && (
-                          <p>Distancia aprox.: {Number(order.delivery_distance_km).toFixed(1)} km</p>
-                        )}
-                      </div>
-                    )}
-                </div>
-              </div>
-            )}
-          </article>
-        );
-      })}
-
-      {visibleOrders.length === 0 && (
-        <div className="rounded-xl border border-dashed border-surface-500 bg-surface-800 p-8 text-center text-sm text-stone-500">
-          No hay pedidos para el filtro seleccionado.
+            Iniciar turno
+          </button>
+          <button
+            type="button"
+            onClick={alerts.dismiss}
+            className="min-h-12 touch-manipulation px-4 text-base font-semibold text-stone-300 underline underline-offset-2"
+          >
+            Entrar sin sonido
+          </button>
         </div>
       )}
     </div>

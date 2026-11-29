@@ -13,6 +13,8 @@ export interface Branch {
   is_active: boolean;
   latitude?: number | null;
   longitude?: number | null;
+  manual_status?: 'auto' | 'open' | 'closed' | null;
+  manual_status_until?: string | null;
 }
 
 // ── Products ──
@@ -29,6 +31,10 @@ export interface Product {
   available_branch_slugs?: string[] | null;
   available_weekdays?: number[] | null;
   allowed_payment_methods?: PaymentMethod[] | null;
+  compare_at_price?: number | null;
+  available_time_from?: string | null;
+  available_time_to?: string | null;
+  is_promo?: boolean;
 }
 
 // ── Orders ──

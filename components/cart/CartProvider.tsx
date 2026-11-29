@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { Product, CartItem } from '@/types';
+import { PROMO_NOT_STACKABLE_MESSAGE } from '@/lib/promoRules';
 
 // ─── Minimum items required to place an order ───
 export const MIN_ITEMS = 1;
@@ -23,6 +24,8 @@ interface CartContextType {
   totalPrice: number;
   isMinimumMet: boolean;
   clearCart: () => void;
+  /** Transient message (e.g. promo not stackable); cleared automatically. */
+  notice: string | null;
 }
 
 const CartContext = createContext<CartContextType | null>(null);
@@ -30,6 +33,7 @@ const CartContext = createContext<CartContextType | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const params = useParams<{ id?: string }>();
   const cartStorageKey = `abdonur_cart_${params?.id ?? 'default'}`;
 
@@ -59,7 +63,18 @@ export function CartProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem(cartStorageKey, JSON.stringify(items));
   }, [items, cartStorageKey, hydrated]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timeout);
+  }, [notice]);
+
   const addItem = useCallback((product: Product) => {
+    // Promos are not stackable: at most one promo line with quantity 1 per order.
+    if (product.is_promo && items.some((i) => i.product.is_promo)) {
+      setNotice(PROMO_NOT_STACKABLE_MESSAGE);
+      return;
+    }
     setItems((prev) => {
       const existing = prev.find((i) => i.product.id === product.id && !i.comboDetail);
       if (existing) {
@@ -69,7 +84,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       }
       return [...prev, { product, quantity: 1, cartKey: product.id }];
     });
-  }, []);
+  }, [items]);
 
   const addConfiguredCombo = useCallback(
     ({ product, displayName, comboDetail, unitPrice }: { product: Product; displayName: string; comboDetail: string; unitPrice?: number }) => {
@@ -146,6 +161,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         totalPrice,
         isMinimumMet,
         clearCart,
+        notice,
       }}
     >
       {children}

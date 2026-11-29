@@ -1,7 +1,8 @@
 import { supabaseAdmin } from '@/lib/supabaseServer';
 import { quoteDeliveryForBranch } from '@/lib/deliveryQuoteServer';
 import { CartItem, DeliveryMethod, PaymentMethod } from '@/types';
-import { getArgentinaWeekday, isProductAvailable } from '@/lib/productAvailability';
+import { findPromoViolation } from '@/lib/promoRules';
+import { getArgentinaMinutes, getArgentinaWeekday, isProductAvailable } from '@/lib/productAvailability';
 
 export interface BaseCreateOrderInput {
   branchId: string;
@@ -66,6 +67,7 @@ type RepriceResult =
 interface ProductAvailabilityContext {
   branchSlug: string;
   weekday: number;
+  minutes: number;
   paymentMethod: PaymentMethod;
 }
 
@@ -87,7 +89,7 @@ async function repriceItems(
   const productIds = [...new Set(items.map((item) => item.product.id))];
   const { data: products, error } = await supabaseAdmin
     .from('products')
-    .select('id, price, is_active, available_branch_slugs, available_weekdays, allowed_payment_methods')
+    .select('id, price, is_active, available_branch_slugs, available_weekdays, allowed_payment_methods, is_promo, available_time_from, available_time_to')
     .in('id', productIds);
 
   if (error || !products) {
@@ -95,6 +97,11 @@ async function repriceItems(
   }
 
   const productById = new Map(products.map((p) => [p.id, p]));
+
+  const promoViolation = findPromoViolation(
+    items.map((item) => ({ quantity: item.quantity, product: { is_promo: productById.get(item.product.id)?.is_promo } }))
+  );
+  if (promoViolation) return { ok: false, error: promoViolation };
 
   const repriced: RepricedItem[] = [];
   let itemsSubtotal = 0;
@@ -108,7 +115,7 @@ async function repriceItems(
     if (!isProductAvailable(dbProduct, availabilityContext)) {
       return {
         ok: false,
-        error: 'Uno de los productos no está disponible para esta sucursal, día o forma de pago. Actualizá el carrito.',
+        error: 'Uno de los productos no está disponible para esta sucursal, día, horario o forma de pago. Actualizá el carrito.',
       };
     }
 
@@ -176,6 +183,7 @@ export async function createOrderRecord(input: BaseCreateOrderInput): Promise<Cr
   const repriced = await repriceItems(input.items, {
     branchSlug: branch.slug,
     weekday: getArgentinaWeekday(new Date()),
+    minutes: getArgentinaMinutes(new Date()),
     paymentMethod: input.paymentMethod,
   });
   if (!repriced.ok) {

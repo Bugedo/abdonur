@@ -1,5 +1,6 @@
 'use client';
 
+import { useBranchStatus } from '@/components/ui/useBranchStatus';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/components/cart/CartProvider';
@@ -15,7 +16,7 @@ import {
 } from '@/lib/openWhatsapp';
 import {
   getBranchClosedCustomerMessage,
-  isBranchOpenNow,
+  getEffectiveBranchStatus,
 } from '@/lib/branchOpenStatus';
 import BranchClosedNotice from '@/components/ui/BranchClosedNotice';
 
@@ -34,15 +35,11 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
   const [error, setError] = useState('');
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [showInAppHint, setShowInAppHint] = useState(false);
-  const [branchOpen, setBranchOpen] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    setBranchOpen(isBranchOpenNow(branch.opening_hours));
-    const interval = setInterval(() => {
-      setBranchOpen(isBranchOpenNow(branch.opening_hours));
-    }, 60_000);
-    return () => clearInterval(interval);
-  }, [branch.opening_hours]);
+  const branchStatus = useBranchStatus({
+    openingHours: branch.opening_hours,
+    manualStatus: branch.manual_status,
+    manualStatusUntil: branch.manual_status_until,
+  });
 
   const formattedTotal = new Intl.NumberFormat('es-AR', {
     style: 'currency',
@@ -52,7 +49,7 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
 
   const deliveryLabel = deliveryMethod === 'pickup' ? 'Retira en local' : 'Envío a domicilio';
   const paymentLabel = paymentMethod === 'cash' ? 'Efectivo al recibir' : 'Transferencia / MercadoPago';
-  const isClosed = branchOpen === false;
+  const isClosed = branchStatus?.isOpen === false;
   const hasCashOnlyItem = items.some((item) => {
     const paymentMethods = item.product.allowed_payment_methods;
     return Boolean(paymentMethods?.length && !paymentMethods.includes('transfer'));
@@ -86,9 +83,13 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
     setWhatsappUrl(null);
     setShowInAppHint(false);
 
-    if (!isBranchOpenNow(branch.opening_hours)) {
-      setBranchOpen(false);
-      setError(getBranchClosedCustomerMessage(branch.opening_hours));
+    const currentStatus = getEffectiveBranchStatus({
+      opening_hours: branch.opening_hours,
+      manual_status: branch.manual_status,
+      manual_status_until: branch.manual_status_until,
+    });
+    if (!currentStatus.isOpen) {
+      setError(getBranchClosedCustomerMessage(branch.opening_hours, currentStatus));
       return;
     }
 
@@ -145,7 +146,7 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
   }
 
   const deliveryBlocked = deliveryMethod === 'delivery' && !address.trim();
-  const submitDisabled = loading || !isMinimumMet || deliveryBlocked || isClosed || branchOpen === null;
+  const submitDisabled = loading || !isMinimumMet || deliveryBlocked || isClosed || branchStatus === null;
 
   if (whatsappUrl) {
     return (
@@ -195,7 +196,7 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
 
   return (
     <form onSubmit={handleSubmit} className="mt-6 space-y-6">
-      {isClosed && <BranchClosedNotice openingHours={branch.opening_hours} />}
+      {isClosed && <BranchClosedNotice openingHours={branch.opening_hours} status={branchStatus} />}
 
       <div className="rounded-xl border border-metallic-500/25 bg-surface-800/92 p-6 shadow-[inset_0_1px_0_rgba(212,175,55,0.06)] backdrop-blur-sm">
         <h2 className="font-display text-lg font-semibold tracking-wide text-white">Tu pedido</h2>

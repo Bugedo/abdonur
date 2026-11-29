@@ -18,7 +18,11 @@ export default function BranchCard({ branch, displayName }: BranchCardProps) {
           {displayName ?? branch.name}
         </h2>
         <div className="mt-1 flex-shrink-0">
-          <OpenStatusBadge openingHours={branch.opening_hours} />
+          <OpenStatusBadge
+            openingHours={branch.opening_hours}
+            manualStatus={branch.manual_status}
+            manualStatusUntil={branch.manual_status_until}
+          />
         </div>
       </div>
 

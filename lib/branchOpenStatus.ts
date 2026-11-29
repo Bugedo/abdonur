@@ -33,7 +33,7 @@ export function getArgentinaNowParts(now: Date = new Date()) {
   };
 }
 
-function isWithinMinuteRange(currentMinutes: number, openMinutes: number, closeMinutes: number) {
+export function isWithinMinuteRange(currentMinutes: number, openMinutes: number, closeMinutes: number) {
   // Overnight range that crosses midnight.
   if (closeMinutes < openMinutes) {
     return currentMinutes >= openMinutes || currentMinutes < closeMinutes;
@@ -122,6 +122,63 @@ export function isBranchOpenNow(openingHours: string, now: Date = new Date()): b
   return isBranchOpenAt(openingHours, day, minutes);
 }
 
-export function getBranchClosedCustomerMessage(openingHours: string): string {
+export type BranchManualStatus = 'auto' | 'open' | 'closed';
+
+export interface EffectiveBranchStatus {
+  isOpen: boolean;
+  source: 'schedule' | 'manual';
+  manualStatus: BranchManualStatus;
+  manualUntil: string | null;
+  scheduleOpen: boolean;
+}
+
+/**
+ * Combines the automatic schedule with the manual override set by admins.
+ * An override with an expired `manual_status_until` falls back to 'auto'.
+ */
+export function getEffectiveBranchStatus(
+  branch: {
+    opening_hours: string;
+    manual_status?: BranchManualStatus | null;
+    manual_status_until?: string | null;
+  },
+  now: Date = new Date()
+): EffectiveBranchStatus {
+  const scheduleOpen = isBranchOpenNow(branch.opening_hours, now);
+  const rawStatus: BranchManualStatus =
+    branch.manual_status === 'open' || branch.manual_status === 'closed' ? branch.manual_status : 'auto';
+  const untilMs = branch.manual_status_until ? new Date(branch.manual_status_until).getTime() : null;
+  const expired = untilMs !== null && !Number.isNaN(untilMs) && untilMs <= now.getTime();
+
+  if (rawStatus === 'auto' || expired) {
+    return { isOpen: scheduleOpen, source: 'schedule', manualStatus: 'auto', manualUntil: null, scheduleOpen };
+  }
+
+  return {
+    isOpen: rawStatus === 'open',
+    source: 'manual',
+    manualStatus: rawStatus,
+    manualUntil: branch.manual_status_until ?? null,
+    scheduleOpen,
+  };
+}
+
+function formatArgentinaTime(iso: string): string {
+  return new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(iso));
+}
+
+export function getBranchClosedCustomerMessage(
+  openingHours: string,
+  status?: Pick<EffectiveBranchStatus, 'source' | 'manualStatus' | 'manualUntil'>
+): string {
+  if (status?.source === 'manual' && status.manualStatus === 'closed') {
+    const reopen = status.manualUntil ? ` y vuelve a abrir a las ${formatArgentinaTime(status.manualUntil)}` : '';
+    return `Cerrado momentáneamente${reopen}. Podés armar el pedido y enviarlo al abrir.`;
+  }
   return `El local está cerrado. Podés armar el pedido y enviarlo al abrir. Horario: ${openingHours}`;
 }

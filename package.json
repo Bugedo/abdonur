@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --experimental-strip-types --test __tests__/unit/deliveryPricing.node.test.ts __tests__/unit/orderStatusWorkflow.node.test.ts __tests__/unit/whatsappOrderMessage.node.test.ts __tests__/unit/empanadaMenu.node.test.ts __tests__/unit/formatProductIncludes.node.test.ts __tests__/unit/adminOperationalScope.node.test.ts __tests__/unit/branchCustomerContact.node.test.ts __tests__/unit/branchOpenStatus.node.test.ts __tests__/unit/adminCredentials.node.test.ts __tests__/unit/productAvailability.node.test.ts",
+    "test": "node --experimental-strip-types --test __tests__/unit/deliveryPricing.node.test.ts __tests__/unit/orderStatusWorkflow.node.test.ts __tests__/unit/whatsappOrderMessage.node.test.ts __tests__/unit/empanadaMenu.node.test.ts __tests__/unit/formatProductIncludes.node.test.ts __tests__/unit/adminOperationalScope.node.test.ts __tests__/unit/branchCustomerContact.node.test.ts __tests__/unit/branchOpenStatus.node.test.ts __tests__/unit/adminCredentials.node.test.ts __tests__/unit/productAvailability.node.test.ts __tests__/unit/branchManualStatus.node.test.ts __tests__/unit/promoRules.node.test.ts",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -14,7 +14,8 @@
     "db:apply-cancellation-migration": "node scripts/apply-cancellation-migration.cjs",
     "db:apply-deactivate-empanada-products": "node scripts/apply-deactivate-empanada-products-migration.cjs",
     "db:test-cancel-order": "node scripts/test-cancel-order.cjs",
-    "db:clear-orders": "node scripts/clear-orders.cjs"
+    "db:clear-orders": "node scripts/clear-orders.cjs",
+    "db:local:seed": "node scripts/seed-local-from-prod.cjs"
   },
   "repository": {
     "type": "git",
