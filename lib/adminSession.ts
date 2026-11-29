@@ -1,19 +1,31 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { TESTING_MODE } from '@/lib/adminTestingMode';
-import { AdminSession, SessionPayload, encodePayload, decodePayload } from '@/lib/adminCredentials';
+import {
+  AdminSession,
+  SessionPayload,
+  encodePayload,
+  decodePayload,
+  passwordFingerprintFor,
+} from '@/lib/adminCredentials';
 
 export type { AdminSession };
 export { isValidSuperAdminPassword, isValidBranchAdminPassword } from '@/lib/adminCredentials';
 
 const ADMIN_SESSION_COOKIE = 'abdonur_admin_session';
-const SESSION_TTL_SECONDS = 60 * 60 * 12;
+/**
+ * Devices stay logged in: the cookie lasts 400 days (browser maximum) and middleware renews it on every
+ * visit. A session ends only on logout, when that account's password changes, or if ADMIN_SESSION_SECRET rotates.
+ */
+export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 400;
+const SESSION_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 365 * 10;
 
 export async function createAdminSession(session: AdminSession) {
   const cookieStore = await cookies();
   const payload: SessionPayload = {
     ...session,
-    exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
+    exp: Math.floor(Date.now() / 1000) + SESSION_TOKEN_TTL_SECONDS,
+    pv: passwordFingerprintFor(session) ?? undefined,
   };
 
   cookieStore.set(ADMIN_SESSION_COOKIE, encodePayload(payload), {

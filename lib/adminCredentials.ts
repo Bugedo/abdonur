@@ -6,7 +6,8 @@ export type AdminSession =
   | { role: 'super_admin'; username: 'admin' }
   | { role: 'branch_admin'; username: string; branchId: string; branchSlug: string };
 
-export type SessionPayload = AdminSession & { exp: number };
+/** `pv` = fingerprint of the password used to log in; changing that password logs those devices out. */
+export type SessionPayload = AdminSession & { exp: number; pv?: string };
 
 export function getSessionSecret() {
   const secret = process.env.ADMIN_SESSION_SECRET;
@@ -30,6 +31,16 @@ export function encodePayload(payload: SessionPayload) {
   return `${raw}.${signature}`;
 }
 
+/** Short HMAC of the password currently configured for this session's account (null if not configured). */
+export function passwordFingerprintFor(session: AdminSession): string | null {
+  const password =
+    session.role === 'super_admin'
+      ? process.env.ADMIN_SUPER_PASSWORD
+      : process.env[branchPasswordEnvVar(session.branchSlug)];
+  if (!password) return null;
+  return createHmac('sha256', getSessionSecret()).update(`pv:${password}`).digest('base64url').slice(0, 16);
+}
+
 export function decodePayload(token: string): SessionPayload | null {
   const [raw, receivedSignature] = token.split('.');
   if (!raw || !receivedSignature) return null;
@@ -45,6 +56,8 @@ export function decodePayload(token: string): SessionPayload | null {
     const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as SessionPayload;
     if (!parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) return null;
     if (!parsed.role || !parsed.username) return null;
+    // Sessions created before fingerprints existed have no `pv`; they still expire on their own (12 h).
+    if (parsed.pv !== undefined && parsed.pv !== passwordFingerprintFor(parsed)) return null;
     return parsed;
   } catch {
     return null;

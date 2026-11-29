@@ -1,6 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { TESTING_MODE } from '@/lib/adminTestingMode';
 
+const SESSION_COOKIE = 'abdonur_admin_session';
+/** Keep in sync with SESSION_TTL_SECONDS in lib/adminSession.ts (400 days, the browser cap). */
+const SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 400;
+
 export async function middleware(request: NextRequest) {
   if (TESTING_MODE) {
     // In testing mode, skip auth for all admin routes
@@ -9,22 +13,27 @@ export async function middleware(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
 
-  // /admin is the login screen
-  if (pathname === '/admin') {
-    return NextResponse.next();
-  }
+  const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
 
   // Protect the rest of the admin panel
-  if (pathname.startsWith('/admin')) {
-    const hasSession = Boolean(request.cookies.get('abdonur_admin_session')?.value);
-    if (!hasSession) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/admin';
-      return NextResponse.redirect(url);
-    }
+  if (pathname !== '/admin' && pathname.startsWith('/admin') && !sessionToken) {
+    const url = request.nextUrl.clone();
+    url.pathname = '/admin';
+    return NextResponse.redirect(url);
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  // Sliding renewal: every visit pushes the cookie expiry another 400 days, so a device in use never logs out.
+  if (sessionToken) {
+    response.cookies.set(SESSION_COOKIE, sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: SESSION_COOKIE_MAX_AGE,
+    });
+  }
+  return response;
 }
 
 export const config = {
