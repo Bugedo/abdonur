@@ -45,3 +45,9 @@ Todo está **local y sin commitear**. Nada subido a producción.
 ## Pendientes menores
 - CartSummary no muestra el precio tachado por línea.
 - Probar alarma/vibración/wake lock en un iPhone y un Android reales.
+
+## Estado al 29/11/2026 (noche)
+- v3.0 ONLINE en www.abdonur.com (migraciones 019+020 aplicadas en prod vía `supabase db query --linked`).
+- Sesiones permanentes (400 días, se renuevan solas; se revocan al cambiar la contraseña del local).
+- Contraseñas en prod = usuario + `1234` (cargadas en Vercel y redeployadas). Doc para el cliente: `docs/CREDENCIALES_ADMIN.docx` (gitignored).
+- Siguiente: impresora → ver `docs/PLAN_IMPRESORA.md` (comprar 1 Xprinter 58 mm BT y probar con RawBT).
