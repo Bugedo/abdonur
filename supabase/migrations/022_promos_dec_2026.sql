@@ -26,9 +26,9 @@ SELECT 'Promo docena de 15 árabes', '15 empanadas árabes (fatay) al precio de 
        '/images/menu/empanadas/fatay-arabe.jpeg', true, true, NULL, '{2,3,4,0}', '{cash}'
 WHERE NOT EXISTS (SELECT 1 FROM products WHERE name = 'Promo docena de 15 árabes');
 
--- ── Mon-Fri, lunch only (11:30-15:00), all branches: lata de gaseosa + 2 árabes $4.000 ──
+-- ── Mon-Fri, lunch only (11:30-15:00), Alta Córdoba only: lata de gaseosa + 2 árabes $4.000 ──
 UPDATE products
-SET available_branch_slugs = NULL, available_weekdays = '{1,2,3,4,5}', allowed_payment_methods = '{cash}',
+SET available_branch_slugs = '{alta-cordoba}', available_weekdays = '{1,2,3,4,5}', allowed_payment_methods = '{cash}',
     available_time_from = '11:30', available_time_to = '15:00', is_active = true, is_promo = true
 WHERE name = 'Promo Lata de gaseosa + 2 empanadas árabes';
 
