@@ -51,3 +51,4 @@ Todo está **local y sin commitear**. Nada subido a producción.
 - Sesiones permanentes (400 días, se renuevan solas; se revocan al cambiar la contraseña del local).
 - Contraseñas en prod = usuario + `1234` (cargadas en Vercel y redeployadas). Doc para el cliente: `docs/CREDENCIALES_ADMIN.docx` (gitignored).
 - Siguiente: impresora → ver `docs/PLAN_IMPRESORA.md` (comprar 1 Xprinter 58 mm BT y probar con RawBT).
+- 30/11: sin stock por producto y local ONLINE (migración 021 aplicada en prod; panel → aviso "N productos sin stock" / Más → Stock de productos).
