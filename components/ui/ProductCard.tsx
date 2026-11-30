@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { useState } from 'react';
 import { Product } from '@/types';
 import ProductPrice from '@/components/ui/ProductPrice';
 import { useCart } from '@/components/cart/CartProvider';
@@ -13,6 +14,12 @@ export interface ProductCartActions {
   getQuantity: (productId: string) => number;
   addItem: (product: Product) => void;
   removeItem: (productId: string) => void;
+  /** Adds a product with its required single choice (e.g. the drink of a promo). */
+  addWithOption?: (product: Product, choice: string) => void;
+}
+
+export function optionDetail(product: Product, choice: string) {
+  return `${product.option_label ?? 'Opción'}: ${choice}`;
 }
 
 interface ProductCardInnerProps {
@@ -22,8 +29,14 @@ interface ProductCardInnerProps {
 }
 
 export function ProductCardInner({ product, cartActions, outOfStock = false }: ProductCardInnerProps) {
-  const { addItem, removeItem, getQuantity } = cartActions;
+  const { addItem, removeItem, getQuantity, addWithOption } = cartActions;
   const quantity = getQuantity(product.id);
+  const choices = addWithOption && product.option_choices?.length ? product.option_choices : null;
+  const [choice, setChoice] = useState<string | null>(null);
+  const handleAdd = () => {
+    if (!choices) return addItem(product);
+    if (choice) addWithOption!(product, choice);
+  };
   const normalizedName = product.name.trim().toLowerCase();
   const normalizedDescription = product.description?.trim().toLowerCase() ?? '';
   const shouldShowDescription = Boolean(product.description) && normalizedDescription !== normalizedName;
@@ -66,6 +79,30 @@ export function ProductCardInner({ product, cartActions, outOfStock = false }: P
           )
         )}
         <ProductPrice product={product} price={product.price} />
+        {choices && !outOfStock && (
+          <div className="mt-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
+              Elegí {(product.option_label ?? 'una opción').toLowerCase()}:
+            </p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {choices.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setChoice(c)}
+                  aria-pressed={choice === c}
+                  className={`rounded-full border px-3 py-1 text-sm font-medium transition-colors ${
+                    choice === c
+                      ? 'border-metallic-400 bg-metallic-400 text-surface-950'
+                      : 'border-surface-500 bg-surface-700 text-stone-200 hover:border-metallic-400/60'
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {!outOfStock && (
@@ -85,8 +122,10 @@ export function ProductCardInner({ product, cartActions, outOfStock = false }: P
         ) : null}
         <button
           type="button"
-          onClick={() => addItem(product)}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-lg font-bold text-white transition-[transform,colors] duration-150 ease-out hover:bg-brand-700 active:scale-95 motion-reduce:active:scale-100"
+          onClick={handleAdd}
+          disabled={Boolean(choices) && !choice}
+          title={choices && !choice ? `Elegí ${(product.option_label ?? 'una opción').toLowerCase()}` : undefined}
+          className="flex h-9 w-9 disabled:cursor-not-allowed disabled:opacity-40 items-center justify-center rounded-full bg-brand-600 text-lg font-bold text-white transition-[transform,colors] duration-150 ease-out hover:bg-brand-700 active:scale-95 motion-reduce:active:scale-100"
           aria-label={`Agregar ${product.name}`}
         >
           +
@@ -105,5 +144,12 @@ interface ProductCardProps {
 
 export default function ProductCard({ product, cartActions, outOfStock }: ProductCardProps) {
   const cart = useCart();
-  return <ProductCardInner product={product} cartActions={cartActions ?? cart} outOfStock={outOfStock} />;
+  const actions: ProductCartActions = cartActions ?? {
+    addItem: cart.addItem,
+    removeItem: cart.removeItem,
+    getQuantity: cart.getQuantity,
+    addWithOption: (p, choice) =>
+      cart.addConfiguredCombo({ product: p, displayName: `${p.name} (${choice})`, comboDetail: optionDetail(p, choice) }),
+  };
+  return <ProductCardInner product={product} cartActions={actions} outOfStock={outOfStock} />;
 }

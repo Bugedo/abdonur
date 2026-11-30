@@ -88,6 +88,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const addConfiguredCombo = useCallback(
     ({ product, displayName, comboDetail, unitPrice }: { product: Product; displayName: string; comboDetail: string; unitPrice?: number }) => {
+      if (product.is_promo && items.some((i) => i.product.is_promo)) {
+        setNotice(PROMO_NOT_STACKABLE_MESSAGE);
+        return;
+      }
       setItems((prev) => [
         ...prev,
         {
@@ -100,7 +104,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         },
       ]);
     },
-    []
+    [items]
   );
 
   const removeItem = useCallback((productId: string) => {

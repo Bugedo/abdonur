@@ -35,6 +35,9 @@ export interface Product {
   available_time_from?: string | null;
   available_time_to?: string | null;
   is_promo?: boolean;
+  /** Single required choice shown on the card (e.g. "Bebida"). */
+  option_label?: string | null;
+  option_choices?: string[] | null;
 }
 
 // ── Orders ──

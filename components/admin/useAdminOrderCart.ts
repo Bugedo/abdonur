@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { CartItem, Product } from '@/types';
 import { ComboCartActions } from '@/components/menu/ComboProductCard';
-import { ProductCartActions } from '@/components/ui/ProductCard';
+import { ProductCartActions, optionDetail } from '@/components/ui/ProductCard';
 
 function addProductItem(prev: CartItem[], product: Product): CartItem[] {
   const existing = prev.find((i) => i.product.id === product.id && !i.comboDetail);
@@ -74,8 +74,18 @@ export function useAdminOrderCart() {
   );
 
   const productCartActions: ProductCartActions = useMemo(
-    () => ({ addItem, removeItem, getQuantity }),
-    [addItem, removeItem, getQuantity]
+    () => ({
+      addItem,
+      removeItem,
+      getQuantity,
+      addWithOption: (product, choice) =>
+        addConfiguredCombo({
+          product,
+          displayName: `${product.name} (${choice})`,
+          comboDetail: optionDetail(product, choice),
+        }),
+    }),
+    [addItem, removeItem, getQuantity, addConfiguredCombo]
   );
 
   const comboCartActions: ComboCartActions = useMemo(

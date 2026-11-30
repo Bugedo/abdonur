@@ -92,7 +92,7 @@ async function repriceItems(
   const productIds = [...new Set(items.map((item) => item.product.id))];
   const { data: products, error } = await supabaseAdmin
     .from('products')
-    .select('id, price, is_active, available_branch_slugs, available_weekdays, allowed_payment_methods, is_promo, available_time_from, available_time_to')
+    .select('id, price, is_active, available_branch_slugs, available_weekdays, allowed_payment_methods, is_promo, available_time_from, available_time_to, option_label, option_choices')
     .in('id', productIds);
 
   if (error || !products) {
@@ -129,6 +129,18 @@ async function repriceItems(
     }
 
     let unitPrice = dbProduct.price;
+
+    const choices: string[] | null = dbProduct.option_choices?.length ? dbProduct.option_choices : null;
+    if (choices) {
+      const label = dbProduct.option_label ?? 'Opción';
+      const validDetails = choices.map((c) => `${label}: ${c}`);
+      if (!item.comboDetail || !validDetails.includes(item.comboDetail)) {
+        return { ok: false, error: `Elegí ${label.toLowerCase()} para la promo. Actualizá el carrito.` };
+      }
+      itemsSubtotal += unitPrice * item.quantity;
+      repriced.push({ product_id: item.product.id, quantity: item.quantity, unit_price: unitPrice });
+      continue;
+    }
 
     if (item.comboDetail) {
       const claimedMultiplier = item.unitPrice != null ? item.unitPrice / dbProduct.price : 1;
