@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import ConfirmClient from '@/components/confirm/ConfirmClient';
+import { getOutOfStockProducts } from '@/lib/branchStock';
 import { getCustomerFacingBranch } from '@/lib/branches';
 
 interface ConfirmPageProps {
@@ -12,6 +13,7 @@ export default async function ConfirmPage({ params }: ConfirmPageProps) {
   const branch = await getCustomerFacingBranch(id);
 
   if (!branch) notFound();
+  const outOfStock = await getOutOfStockProducts([branch.id]);
 
   return (
     <section className="mx-auto max-w-2xl py-8">
@@ -30,7 +32,7 @@ export default async function ConfirmPage({ params }: ConfirmPageProps) {
       </div>
 
       {/* Interactive section */}
-      <ConfirmClient branch={branch} />
+      <ConfirmClient branch={branch} outOfStock={outOfStock} />
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { getOutOfStockByBranch } from '@/lib/branchStock';
 import AdminCreateOrderForm from '@/components/admin/AdminCreateOrderForm';
 import { requireAdminSession } from '@/lib/adminSession';
 import { logout } from '@/actions/auth';
@@ -34,6 +35,8 @@ export default async function BranchCreateOrderPage({
     getBranchOptionsForSession(session, branch),
   ]);
 
+  const outOfStockByBranch = await getOutOfStockByBranch(branchOptions.map((option) => option.id));
+
   const defaultBranchId =
     branchOptions.find((option) => option.id === branch.id)?.id ?? branchOptions[0]?.id ?? branch.id;
 
@@ -66,6 +69,7 @@ export default async function BranchCreateOrderPage({
       </div>
 
       <AdminCreateOrderForm
+        outOfStockByBranch={outOfStockByBranch}
         products={products}
         branchOptions={branchOptions}
         defaultBranchId={defaultBranchId}

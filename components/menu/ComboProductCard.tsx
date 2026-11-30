@@ -22,9 +22,18 @@ interface ComboProductCardInnerProps {
   product: Product;
   flavorProducts: Product[];
   cartActions: ComboCartActions;
+  outOfStock?: boolean;
+  /** Ids of flavor products that are out of stock at this branch. */
+  outOfStockFlavorIds?: string[];
 }
 
-export function ComboProductCardInner({ product, flavorProducts, cartActions }: ComboProductCardInnerProps) {
+export function ComboProductCardInner({
+  product,
+  flavorProducts,
+  cartActions,
+  outOfStock = false,
+  outOfStockFlavorIds = [],
+}: ComboProductCardInnerProps) {
   const { addConfiguredCombo, getQuantity, removeItem } = cartActions;
   const [expanded, setExpanded] = useState(false);
   const [dozenCount, setDozenCount] = useState(1);
@@ -57,6 +66,7 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
   }
 
   function updateFlavorQty(flavorId: string, delta: number) {
+    if (delta > 0 && outOfStockFlavorIds.includes(flavorId)) return;
     setSelection((prev) => {
       const current = prev[flavorId] ?? 0;
       const nextQty = Math.max(0, current + delta);
@@ -68,7 +78,7 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
   }
 
   function addComboToCart() {
-    if (selectedCount !== targetCount) return;
+    if (selectedCount !== targetCount || outOfStock) return;
     const detail = flavorProducts
       .map((flavor) => ({ name: flavor.name, qty: selection[flavor.id] ?? 0 }))
       .filter((entry) => entry.qty > 0)
@@ -88,7 +98,7 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
   }
 
   return (
-    <div className="rounded-xl border border-metallic-500/22 bg-surface-800/88 px-4 py-3 shadow-sm shadow-black/25 ring-1 ring-inset ring-metallic-400/[0.07] backdrop-blur-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-metallic-400/40 hover:bg-surface-800/96 hover:shadow-[0_12px_32px_rgba(0,0,0,0.45)] motion-reduce:transition-colors motion-reduce:hover:translate-y-0">
+    <div className={`rounded-xl border border-metallic-500/22 bg-surface-800/88 px-4 py-3 shadow-sm shadow-black/25 ring-1 ring-inset ring-metallic-400/[0.07] backdrop-blur-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-metallic-400/40 hover:bg-surface-800/96 hover:shadow-[0_12px_32px_rgba(0,0,0,0.45)] motion-reduce:transition-colors motion-reduce:hover:translate-y-0${outOfStock ? ' opacity-60 grayscale' : ''}`}>
       <div className="group flex items-center gap-4">
         {product.image_url && (
           <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg">
@@ -104,10 +114,16 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
 
         <div className="min-w-0 flex-1">
           <h3 className="text-base font-semibold text-white">{product.name}</h3>
+          {outOfStock && (
+            <span className="mt-1 inline-block rounded-full border border-red-500/60 bg-red-900/40 px-2 py-0.5 text-xs font-bold text-red-200">
+              Sin stock
+            </span>
+          )}
           {product.description && <p className="mt-0.5 text-sm text-stone-500">{product.description}</p>}
           <ProductPrice product={product} price={product.price * dozenCount} multiplier={dozenCount} />
         </div>
 
+        {!outOfStock && (
         <div className="flex shrink-0 items-center gap-2">
           {quantityInCart > 0 ? (
             <>
@@ -139,6 +155,7 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
             +
           </button>
         </div>
+        )}
       </div>
 
       <div
@@ -175,12 +192,22 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
               <span className="font-bold text-brand-400">{remaining}</span>.
             </p>
             <div className="mt-3 space-y-2">
-              {flavorProducts.map((flavor) => (
+              {flavorProducts.map((flavor) => {
+                const flavorOut = outOfStockFlavorIds.includes(flavor.id);
+                return (
                 <div
                   key={flavor.id}
-                  className="flex items-center justify-between rounded-md border border-white/5 bg-surface-700/80 px-3 py-2 backdrop-blur-sm transition-colors hover:bg-surface-700"
+                  className={`flex items-center justify-between rounded-md border border-white/5 bg-surface-700/80 px-3 py-2 backdrop-blur-sm transition-colors hover:bg-surface-700${flavorOut ? ' opacity-60' : ''}`}
                 >
-                  <span className="text-sm text-stone-200">{stripPresentationFromFlavorName(flavor.name)}</span>
+                  <span className="text-sm text-stone-200">
+                    {stripPresentationFromFlavorName(flavor.name)}
+                    {flavorOut && (
+                      <span className="ml-2 rounded-full border border-red-500/60 bg-red-900/40 px-2 py-0.5 text-xs font-bold text-red-200">
+                        Sin stock
+                      </span>
+                    )}
+                  </span>
+                  {flavorOut ? null : (
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -200,8 +227,10 @@ export function ComboProductCardInner({ product, flavorProducts, cartActions }: 
                       +
                     </button>
                   </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
             <button
               type="button"
@@ -222,15 +251,25 @@ interface ComboProductCardProps {
   product: Product;
   flavorProducts: Product[];
   cartActions?: ComboCartActions;
+  outOfStock?: boolean;
+  outOfStockFlavorIds?: string[];
 }
 
-export default function ComboProductCard({ product, flavorProducts, cartActions }: ComboProductCardProps) {
+export default function ComboProductCard({
+  product,
+  flavorProducts,
+  cartActions,
+  outOfStock,
+  outOfStockFlavorIds,
+}: ComboProductCardProps) {
   const cart = useCart();
   return (
     <ComboProductCardInner
       product={product}
       flavorProducts={flavorProducts}
       cartActions={cartActions ?? cart}
+      outOfStock={outOfStock}
+      outOfStockFlavorIds={outOfStockFlavorIds}
     />
   );
 }

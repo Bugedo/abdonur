@@ -14,6 +14,7 @@ interface AdminProductPickerProps {
   comboCartActions: ComboCartActions;
   totalItems: number;
   totalPrice: number;
+  outOfStockIds?: string[];
 }
 
 const categoryTitles: Record<ProductCategory, string> = {
@@ -39,7 +40,9 @@ export default function AdminProductPicker({
   comboCartActions,
   totalItems,
   totalPrice,
+  outOfStockIds = [],
 }: AdminProductPickerProps) {
+  const isOut = (id: string) => outOfStockIds.includes(id);
   const { fatayRows, sfihasFlavorSections, comboProducts, comboFlavorProducts } =
     buildEmpanadaMenuSections(products);
 
@@ -80,6 +83,7 @@ export default function AdminProductPicker({
                           key={`${product.id}-${product.name}`}
                           product={product}
                           cartActions={productCartActions}
+                          outOfStock={isOut(product.id)}
                         />
                       ))}
                     </div>
@@ -97,6 +101,7 @@ export default function AdminProductPicker({
                               key={`${product.id}-${product.name}`}
                               product={product}
                               cartActions={productCartActions}
+                          outOfStock={isOut(product.id)}
                             />
                           ))}
                         </div>
@@ -114,6 +119,8 @@ export default function AdminProductPicker({
                             product={withDisplayName(product, canonicalComboDisplayName())}
                             flavorProducts={comboFlavorProducts}
                             cartActions={comboCartActions}
+                            outOfStock={isOut(product.id)}
+                            outOfStockFlavorIds={outOfStockIds}
                           />
                         ))}
                       </div>
@@ -126,6 +133,7 @@ export default function AdminProductPicker({
                         key={product.id}
                         product={product}
                         cartActions={productCartActions}
+                          outOfStock={isOut(product.id)}
                       />
                     ))}
                   </div>

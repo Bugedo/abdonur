@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { getOutOfStockByBranch } from '@/lib/branchStock';
 import AdminCreateOrderForm from '@/components/admin/AdminCreateOrderForm';
 import { requireSuperAdmin } from '@/lib/adminSession';
 import { logout } from '@/actions/auth';
@@ -11,6 +12,8 @@ export default async function SuperAdminCreateOrderPage() {
     getActiveProducts(),
     getAllActiveBranchOptions(),
   ]);
+
+  const outOfStockByBranch = await getOutOfStockByBranch(branchOptions.map((option) => option.id));
 
   const defaultBranchId = branchOptions[0]?.id ?? '';
 
@@ -41,6 +44,7 @@ export default async function SuperAdminCreateOrderPage() {
       </div>
 
       <AdminCreateOrderForm
+        outOfStockByBranch={outOfStockByBranch}
         products={products}
         branchOptions={branchOptions}
         defaultBranchId={defaultBranchId}

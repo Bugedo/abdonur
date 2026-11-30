@@ -18,13 +18,15 @@ import {
   getBranchClosedCustomerMessage,
   getEffectiveBranchStatus,
 } from '@/lib/branchOpenStatus';
+import { getOutOfStockCartMessage, type OutOfStockProduct } from '@/lib/branchStockRules';
 import BranchClosedNotice from '@/components/ui/BranchClosedNotice';
 
 interface ConfirmClientProps {
   branch: Branch;
+  outOfStock?: OutOfStockProduct[];
 }
 
-export default function ConfirmClient({ branch }: ConfirmClientProps) {
+export default function ConfirmClient({ branch, outOfStock = [] }: ConfirmClientProps) {
   const { items, totalItems, totalPrice, isMinimumMet, clearCart, removeLineItem } = useCart();
   const [customerName, setCustomerName] = useState('');
   const [notes, setNotes] = useState('');
@@ -50,6 +52,7 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
   const deliveryLabel = deliveryMethod === 'pickup' ? 'Retira en local' : 'Envío a domicilio';
   const paymentLabel = paymentMethod === 'cash' ? 'Efectivo al recibir' : 'Transferencia / MercadoPago';
   const isClosed = branchStatus?.isOpen === false;
+  const stockMessage = getOutOfStockCartMessage(items, outOfStock);
   const hasCashOnlyItem = items.some((item) => {
     const paymentMethods = item.product.allowed_payment_methods;
     return Boolean(paymentMethods?.length && !paymentMethods.includes('transfer'));
@@ -146,7 +149,7 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
   }
 
   const deliveryBlocked = deliveryMethod === 'delivery' && !address.trim();
-  const submitDisabled = loading || !isMinimumMet || deliveryBlocked || isClosed || branchStatus === null;
+  const submitDisabled = loading || !isMinimumMet || deliveryBlocked || isClosed || branchStatus === null || Boolean(stockMessage);
 
   if (whatsappUrl) {
     return (
@@ -362,6 +365,12 @@ export default function ConfirmClient({ branch }: ConfirmClientProps) {
           </div>
         </div>
       </div>
+
+      {stockMessage && (
+        <div role="alert" className="rounded-lg border border-red-800 bg-red-900/40 px-4 py-3 text-sm text-red-300">
+          {stockMessage}
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-red-800 bg-red-900/40 px-4 py-3 text-sm text-red-400">

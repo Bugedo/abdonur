@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { Product } from '@/types';
 import MenuClient from '@/components/menu/MenuClient';
 import { getActiveBranchByIdOrSlug } from '@/lib/branches';
+import { getOutOfStockProducts } from '@/lib/branchStock';
 import { getArgentinaMinutes, getArgentinaWeekday, isProductAvailable } from '@/lib/productAvailability';
 
 interface MenuPageProps {
@@ -41,6 +42,7 @@ export default async function MenuPage({ params }: MenuPageProps) {
   const [branch, products] = await Promise.all([getActiveBranchByIdOrSlug(id), getProducts()]);
 
   if (!branch) notFound();
+  const outOfStock = await getOutOfStockProducts([branch.id]);
 
   const visibleProducts = products.filter((product) =>
     isProductAvailable(product, {
@@ -74,6 +76,7 @@ export default async function MenuPage({ params }: MenuPageProps) {
         openingHours={branch.opening_hours}
         manualStatus={branch.manual_status}
         manualStatusUntil={branch.manual_status_until}
+        outOfStock={outOfStock}
       />
     </section>
   );

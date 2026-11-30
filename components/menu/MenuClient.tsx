@@ -7,6 +7,7 @@ import ComboProductCard from '@/components/menu/ComboProductCard';
 import BranchClosedNotice from '@/components/ui/BranchClosedNotice';
 import { buildEmpanadaMenuSections, canonicalComboDisplayName, withDisplayName } from '@/lib/empanadaMenu';
 import type { BranchManualStatus } from '@/lib/branchOpenStatus';
+import type { OutOfStockProduct } from '@/lib/branchStockRules';
 import { useBranchStatus } from '@/components/ui/useBranchStatus';
 
 interface MenuClientProps {
@@ -16,6 +17,7 @@ interface MenuClientProps {
   openingHours: string;
   manualStatus?: BranchManualStatus | null;
   manualStatusUntil?: string | null;
+  outOfStock?: OutOfStockProduct[];
 }
 
 const categoryTitles: Record<ProductCategory, string> = {
@@ -26,7 +28,9 @@ const categoryTitles: Record<ProductCategory, string> = {
 
 const categoryOrder: ProductCategory[] = ['empanadas', 'comidas', 'postres'];
 
-export default function MenuClient({ products, branchId, branchSlug, openingHours, manualStatus, manualStatusUntil }: MenuClientProps) {
+export default function MenuClient({ products, branchId, branchSlug, openingHours, manualStatus, manualStatusUntil, outOfStock = [] }: MenuClientProps) {
+  const outOfStockIds = outOfStock.map((p) => p.id);
+  const isOut = (id: string) => outOfStockIds.includes(id);
   const branchStatus = useBranchStatus({ openingHours, manualStatus, manualStatusUntil });
   const regularProducts = products.filter((product) => !product.is_promo);
   const promoItems = products.filter((product) => product.is_promo);
@@ -67,7 +71,7 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
               </h2>
               <div className="space-y-3">
                 {promoProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                  <ProductCard key={product.id} product={product} outOfStock={isOut(product.id)} />
                 ))}
               </div>
             </section>
@@ -84,7 +88,7 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
                     <div className="space-y-3">
                       <h3 className="font-display text-base font-semibold tracking-[0.12em] text-brand-500">Fatay</h3>
                       {fatayRows.map((product) => (
-                        <ProductCard key={`${product.id}-${product.name}`} product={product} />
+                        <ProductCard key={`${product.id}-${product.name}`} product={product} outOfStock={isOut(product.id)} />
                       ))}
                     </div>
 
@@ -99,7 +103,7 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
                             {section.flavorLabel}
                           </p>
                           {section.rows.map((product) => (
-                            <ProductCard key={`${product.id}-${product.name}`} product={product} />
+                            <ProductCard key={`${product.id}-${product.name}`} product={product} outOfStock={isOut(product.id)} />
                           ))}
                         </div>
                       ))}
@@ -116,6 +120,8 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
                               key={product.id}
                               product={withDisplayName(product, canonicalComboDisplayName())}
                               flavorProducts={comboFlavorProducts}
+                              outOfStock={isOut(product.id)}
+                              outOfStockFlavorIds={outOfStockIds}
                             />
                           ))}
                         </div>
@@ -125,7 +131,7 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
                 ) : (
                   <div className="space-y-3">
                     {productsByCategory[category].map((product) => (
-                      <ProductCard key={product.id} product={product} />
+                      <ProductCard key={product.id} product={product} outOfStock={isOut(product.id)} />
                     ))}
                   </div>
                 )}
@@ -144,6 +150,7 @@ export default function MenuClient({ products, branchId, branchSlug, openingHour
         openingHours={openingHours}
         manualStatus={manualStatus}
         manualStatusUntil={manualStatusUntil}
+        outOfStock={outOfStock}
       />
     </>
   );

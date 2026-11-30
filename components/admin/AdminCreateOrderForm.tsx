@@ -19,6 +19,8 @@ interface AdminCreateOrderFormProps {
   defaultBranchId: string;
   panelSlug: string;
   cancelHref: string;
+  /** Out-of-stock product ids keyed by branch id. */
+  outOfStockByBranch?: Record<string, string[]>;
 }
 
 export default function AdminCreateOrderForm({
@@ -27,6 +29,7 @@ export default function AdminCreateOrderForm({
   defaultBranchId,
   panelSlug,
   cancelHref,
+  outOfStockByBranch = {},
 }: AdminCreateOrderFormProps) {
   const router = useRouter();
   const { items, productCartActions, comboCartActions, totalItems, totalPrice } = useAdminOrderCart();
@@ -210,6 +213,7 @@ export default function AdminCreateOrderForm({
         comboCartActions={comboCartActions}
         totalItems={totalItems}
         totalPrice={totalPrice}
+        outOfStockIds={outOfStockByBranch[selectedBranchId] ?? []}
       />
 
       {error && (

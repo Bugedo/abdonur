@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
 import type { BranchManualStatus } from '@/lib/branchOpenStatus';
+import { getOutOfStockCartMessage, type OutOfStockProduct } from '@/lib/branchStockRules';
 import { useBranchStatus } from '@/components/ui/useBranchStatus';
 
 interface CartSummaryProps {
@@ -12,14 +13,17 @@ interface CartSummaryProps {
   openingHours: string;
   manualStatus?: BranchManualStatus | null;
   manualStatusUntil?: string | null;
+  outOfStock?: OutOfStockProduct[];
 }
 
-export default function CartSummary({ branchSlug, openingHours, manualStatus, manualStatusUntil }: CartSummaryProps) {
+export default function CartSummary({ branchSlug, openingHours, manualStatus, manualStatusUntil, outOfStock = [] }: CartSummaryProps) {
   const { items, totalItems, totalPrice, isMinimumMet, removeLineItem, notice } = useCart();
   const [showItems, setShowItems] = useState(false);
   const branchStatus = useBranchStatus({ openingHours, manualStatus, manualStatusUntil });
 
   if (items.length === 0) return null;
+
+  const stockMessage = getOutOfStockCartMessage(items, outOfStock);
 
   const formattedTotal = new Intl.NumberFormat('es-AR', {
     style: 'currency',
@@ -32,6 +36,11 @@ export default function CartSummary({ branchSlug, openingHours, manualStatus, ma
   return (
     <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-metallic-500/35 bg-surface-900/93 shadow-[0_-12px_40px_rgba(0,0,0,0.55)] backdrop-blur-md">
       <div className="mx-auto max-w-2xl px-4 py-4">
+        {stockMessage && (
+          <p role="alert" className="mb-3 rounded-lg border border-red-700/60 bg-red-900/40 px-3 py-2 text-xs font-semibold text-red-100">
+            {stockMessage}
+          </p>
+        )}
         {notice && (
           <p role="alert" className="mb-3 rounded-lg border border-amber-700/50 bg-amber-900/30 px-3 py-2 text-xs font-semibold text-amber-100">
             {notice}

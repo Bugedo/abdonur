@@ -18,6 +18,8 @@ export function formatDateTime(date: string) {
     month: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    // 24 h avoids the "p. m." spacing that differs between Node and browsers (hydration mismatch).
+    hour12: false,
   });
 }
 

@@ -2,6 +2,8 @@ import { supabaseAdmin } from '@/lib/supabaseServer';
 import { quoteDeliveryForBranch } from '@/lib/deliveryQuoteServer';
 import { CartItem, DeliveryMethod, PaymentMethod } from '@/types';
 import { findPromoViolation } from '@/lib/promoRules';
+import { getOutOfStockProducts } from '@/lib/branchStock';
+import { findOutOfStockItemName } from '@/lib/branchStockRules';
 import { getArgentinaMinutes, getArgentinaWeekday, isProductAvailable } from '@/lib/productAvailability';
 
 export interface BaseCreateOrderInput {
@@ -78,6 +80,7 @@ interface ProductAvailabilityContext {
  */
 async function repriceItems(
   items: CartItem[],
+  branchId: string,
   availabilityContext: ProductAvailabilityContext
 ): Promise<RepriceResult> {
   for (const item of items) {
@@ -97,6 +100,12 @@ async function repriceItems(
   }
 
   const productById = new Map(products.map((p) => [p.id, p]));
+
+  const outOfStock = await getOutOfStockProducts([branchId]);
+  const outOfStockName = findOutOfStockItemName(items, outOfStock);
+  if (outOfStockName) {
+    return { ok: false, error: `${outOfStockName} se quedó sin stock en este local. Sacalo del pedido para continuar.` };
+  }
 
   const promoViolation = findPromoViolation(
     items.map((item) => ({ quantity: item.quantity, product: { is_promo: productById.get(item.product.id)?.is_promo } }))
@@ -180,7 +189,7 @@ export async function createOrderRecord(input: BaseCreateOrderInput): Promise<Cr
     return { success: false, error: 'Sucursal no encontrada.' };
   }
 
-  const repriced = await repriceItems(input.items, {
+  const repriced = await repriceItems(input.items, input.branchId, {
     branchSlug: branch.slug,
     weekday: getArgentinaWeekday(new Date()),
     minutes: getArgentinaMinutes(new Date()),

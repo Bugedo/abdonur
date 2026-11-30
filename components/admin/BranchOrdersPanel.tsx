@@ -10,6 +10,8 @@ import { logout } from '@/actions/auth';
 import OrderCard from '@/components/admin/OrderCard';
 import BranchStatusControl from '@/components/admin/BranchStatusControl';
 import BottomSheet from '@/components/admin/BottomSheet';
+import ProductStockList, { type StockProduct } from '@/components/admin/ProductStockList';
+import { setProductStock } from '@/actions/setProductStock';
 import { useOrderAlerts } from '@/components/admin/useOrderAlerts';
 import { useNow } from '@/components/admin/useNow';
 
@@ -48,6 +50,13 @@ export interface BranchPanelStatus {
   manualUntil?: string | null;
 }
 
+export interface BranchPanelStock {
+  branchId: string;
+  branchIds: string[];
+  products: StockProduct[];
+  outOfStockIds: string[];
+}
+
 interface BranchOrdersPanelProps {
   orders: AdminOrderWithItems[];
   showBranchName?: boolean;
@@ -55,6 +64,7 @@ interface BranchOrdersPanelProps {
   variant?: 'app' | 'embedded';
   title?: string;
   status?: BranchPanelStatus;
+  stock?: BranchPanelStock;
   links?: { create: string; stats: string; back?: string };
 }
 
@@ -64,6 +74,7 @@ export default function BranchOrdersPanel({
   variant = 'embedded',
   title = 'Pedidos',
   status,
+  stock,
   links,
 }: BranchOrdersPanelProps) {
   const isApp = variant === 'app';
@@ -75,6 +86,11 @@ export default function BranchOrdersPanel({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [stockOpen, setStockOpen] = useState(false);
+  // Optimistic stock overrides: productId -> out of stock?
+  const [stockOverrides, setStockOverrides] = useState<Record<string, boolean>>({});
+  const [stockPending, setStockPending] = useState<string[]>([]);
+  const [stockError, setStockError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState(() => Date.now());
   const [online, setOnline] = useState(true);
 
@@ -133,6 +149,50 @@ export default function BranchOrdersPanel({
       return Object.keys(next).length === Object.keys(prev).length ? prev : next;
     });
   }, [orders]);
+
+  // Drop overrides once the server state caught up with them.
+  useEffect(() => {
+    if (!stock) return;
+    const serverOut = new Set(stock.outOfStockIds);
+    setStockOverrides((prev) => {
+      const next: Record<string, boolean> = {};
+      for (const [id, out] of Object.entries(prev)) {
+        if (serverOut.has(id) !== out) next[id] = out;
+      }
+      return Object.keys(next).length === Object.keys(prev).length ? prev : next;
+    });
+  }, [stock]);
+
+  const isProductOut = useCallback(
+    (productId: string) => stockOverrides[productId] ?? (stock?.outOfStockIds.includes(productId) ?? false),
+    [stockOverrides, stock]
+  );
+  const outOfStockCount = stock ? stock.products.filter((p) => isProductOut(p.id)).length : 0;
+
+  async function onToggleStock(productId: string, inStock: boolean) {
+    if (!stock) return;
+    setStockError(null);
+    setStockPending((p) => [...p, productId]);
+    setStockOverrides((p) => ({ ...p, [productId]: !inStock }));
+    const result = await setProductStock({
+      branchId: stock.branchId,
+      branchIds: stock.branchIds,
+      productId,
+      inStock,
+    }).catch(() => ({ ok: false as const, error: 'No se pudo actualizar el stock.' }));
+    setStockPending((p) => p.filter((id) => id !== productId));
+    if (!result.ok) {
+      // Roll back the optimistic change.
+      setStockOverrides((p) => {
+        const rest = { ...p };
+        delete rest[productId];
+        return rest;
+      });
+      setStockError(result.error);
+    } else {
+      router.refresh();
+    }
+  }
 
   const effective = useMemo(
     () => orders.map((o) => (overrides[o.id] ? { ...o, status: overrides[o.id].status } : o)),
@@ -320,6 +380,16 @@ export default function BranchOrdersPanel({
               : `En vivo · hace ${secondsAgo} s`}
           </p>
         </div>
+        {stock && outOfStockCount > 0 && (
+          <button
+            type="button"
+            onClick={() => setStockOpen(true)}
+            className="mt-2 flex min-h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-xl border border-red-400 bg-red-900/40 px-3 text-sm font-bold text-red-100 active:scale-95"
+          >
+            <span aria-hidden>⚠</span>
+            {outOfStockCount} producto{outOfStockCount > 1 ? 's' : ''} sin stock · Ver
+          </button>
+        )}
         <div className="mt-2 flex items-stretch gap-2">
           {status && (
             <BranchStatusControl
@@ -377,6 +447,21 @@ export default function BranchOrdersPanel({
               ➕ Crear pedido
             </Link>
           )}
+          {stock && (
+            <button
+              type="button"
+              onClick={() => {
+                setMoreOpen(false);
+                setStockOpen(true);
+              }}
+              className="flex min-h-14 w-full touch-manipulation items-center justify-between rounded-xl border border-surface-500 bg-surface-700 px-4 text-left text-lg font-bold text-white"
+            >
+              <span>📦 Stock de productos</span>
+              {outOfStockCount > 0 && (
+                <span className="rounded-full bg-red-600 px-2 text-sm font-black text-white">{outOfStockCount}</span>
+              )}
+            </button>
+          )}
           {links?.stats && (
             <Link
               href={links.stats}
@@ -403,6 +488,18 @@ export default function BranchOrdersPanel({
           </form>
         </div>
       </BottomSheet>
+
+      {stock && (
+        <BottomSheet open={stockOpen} onClose={() => setStockOpen(false)} title="Stock de productos">
+          <ProductStockList
+            products={stock.products}
+            isOut={isProductOut}
+            onToggle={onToggleStock}
+            pendingIds={stockPending}
+            error={stockError}
+          />
+        </BottomSheet>
+      )}
 
       {showOverlay && (
         <div className="absolute inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-surface-950 px-6 text-center">

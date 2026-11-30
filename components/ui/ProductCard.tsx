@@ -18,9 +18,10 @@ export interface ProductCartActions {
 interface ProductCardInnerProps {
   product: Product;
   cartActions: ProductCartActions;
+  outOfStock?: boolean;
 }
 
-export function ProductCardInner({ product, cartActions }: ProductCardInnerProps) {
+export function ProductCardInner({ product, cartActions, outOfStock = false }: ProductCardInnerProps) {
   const { addItem, removeItem, getQuantity } = cartActions;
   const quantity = getQuantity(product.id);
   const normalizedName = product.name.trim().toLowerCase();
@@ -30,7 +31,7 @@ export function ProductCardInner({ product, cartActions }: ProductCardInnerProps
   const showIncludesList = shouldShowDescription && shouldRenderIncludesList(product.description);
 
   return (
-    <div className="group flex items-center gap-4 rounded-xl border border-metallic-500/22 bg-surface-800/88 px-4 py-3 shadow-sm shadow-black/25 ring-1 ring-inset ring-metallic-400/[0.07] backdrop-blur-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-metallic-400/40 hover:bg-surface-800/96 hover:shadow-[0_12px_32px_rgba(0,0,0,0.45)] motion-reduce:transition-colors motion-reduce:hover:translate-y-0">
+    <div className={`group flex items-center gap-4 rounded-xl border border-metallic-500/22 bg-surface-800/88 px-4 py-3 shadow-sm shadow-black/25 ring-1 ring-inset ring-metallic-400/[0.07] backdrop-blur-sm transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:border-metallic-400/40 hover:bg-surface-800/96 hover:shadow-[0_12px_32px_rgba(0,0,0,0.45)] motion-reduce:transition-colors motion-reduce:hover:translate-y-0${outOfStock ? ' opacity-60 grayscale' : ''}`}>
       {product.image_url && (
         <div className="h-16 w-16 shrink-0 overflow-hidden rounded-lg">
           <Image
@@ -45,6 +46,11 @@ export function ProductCardInner({ product, cartActions }: ProductCardInnerProps
 
       <div className="min-w-0 flex-1">
         <h3 className="text-base font-semibold text-white">{product.name}</h3>
+        {outOfStock && (
+          <span className="mt-1 inline-block rounded-full border border-red-500/60 bg-red-900/40 px-2 py-0.5 text-xs font-bold text-red-200">
+            Sin stock
+          </span>
+        )}
         {showIncludesList ? (
           <div className="mt-1">
             <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">Incluye:</p>
@@ -62,6 +68,7 @@ export function ProductCardInner({ product, cartActions }: ProductCardInnerProps
         <ProductPrice product={product} price={product.price} />
       </div>
 
+      {!outOfStock && (
       <div className="flex shrink-0 items-center gap-2">
         {quantity > 0 ? (
           <>
@@ -85,6 +92,7 @@ export function ProductCardInner({ product, cartActions }: ProductCardInnerProps
           +
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -92,9 +100,10 @@ export function ProductCardInner({ product, cartActions }: ProductCardInnerProps
 interface ProductCardProps {
   product: Product;
   cartActions?: ProductCartActions;
+  outOfStock?: boolean;
 }
 
-export default function ProductCard({ product, cartActions }: ProductCardProps) {
+export default function ProductCard({ product, cartActions, outOfStock }: ProductCardProps) {
   const cart = useCart();
-  return <ProductCardInner product={product} cartActions={cartActions ?? cart} />;
+  return <ProductCardInner product={product} cartActions={cartActions ?? cart} outOfStock={outOfStock} />;
 }
